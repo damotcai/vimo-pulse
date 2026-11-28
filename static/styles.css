@@ -2370,10 +2370,62 @@ body.modal-open { overflow: hidden; }
 .cio-pick-thesis { font-size: 11.8px; line-height: 1.48; color: var(--text); }
 .cio-pick-actions { display: flex; gap: 6px; margin-top: 2px; }
 
+/* VN30F1M Basis & HOSE Breadth Strip + Turso History Grid + Skeleton Shimmer (v14) */
+.vn-deriv-strip {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.vn-deriv-card {
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.vn-deriv-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.vn-deriv-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.vn-deriv-big { font-size: 20px; font-weight: 800; color: var(--text); }
+.vn-breadth-bar {
+  height: 8px;
+  border-radius: 999px;
+  overflow: hidden;
+  display: flex;
+  background: var(--bg-elev);
+  margin-top: 2px;
+}
+.cio-hist-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+@keyframes skelShimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+.skel-box {
+  border-radius: 8px;
+  background: linear-gradient(90deg, var(--bg-soft) 25%, var(--bg-elev) 50%, var(--bg-soft) 75%);
+  background-size: 200% 100%;
+  animation: skelShimmer 1.4s ease-in-out infinite;
+}
+
 @media (max-width: 1020px) {
   .pf-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pf-form-grid button { grid-column: 1 / -1; }
-  .pro-alert-grid, .tg-form-grid, .brief-doc-grid, .cio-diag-grid, .cio-picks-grid { grid-template-columns: 1fr; }
+  .pro-alert-grid, .tg-form-grid, .brief-doc-grid, .cio-diag-grid, .cio-picks-grid, .vn-deriv-strip, .cio-hist-grid { grid-template-columns: 1fr; }
   .vn-ib-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .vn-fxtier-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

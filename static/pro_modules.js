@@ -180,10 +180,22 @@
   // =========================================================================
 
   async function loadFusionMatrix(force = false) {
+    // Use idle-prefetched live payload for 0ms tab switch if fresh (<90s)
+    const pref = !force && pState.fusionScenario === "live" && window.__vimoPrefetch?.fusion_live;
+    if (pref && pref.data && (Date.now() - pref.ts) < 90000) {
+      pState.fusionData = pref.data;
+      setStatus("fusion-status-msg", "");
+      renderFusionMatrix(pref.data);
+      return;
+    }
     setStatus("fusion-status-msg", "Đang hợp nhất 3 trụ cột (Vĩ mô × BCTC × Wyckoff VSA) cho toàn bộ rổ cổ phiếu...");
     try {
       const data = await apiGet(`/api/fusion/matrix?scenario=${encodeURIComponent(pState.fusionScenario)}&force=${force ? "1" : "0"}`);
       pState.fusionData = data;
+      if (pState.fusionScenario === "live") {
+        window.__vimoPrefetch = window.__vimoPrefetch || {};
+        window.__vimoPrefetch.fusion_live = { ts: Date.now(), data };
+      }
       setStatus("fusion-status-msg", "");
       renderFusionMatrix(data);
     } catch (err) {
@@ -423,6 +435,75 @@
     }
 
     renderFusionQuadrantChart(rows);
+    renderMacroAndSignalHistory(data.macro_history || [], data.signal_backtest || {});
+  }
+
+  function renderMacroAndSignalHistory(macroHist, bt) {
+    const t = tokens();
+    const cntEl = $("#macro-hist-count");
+    if (cntEl) cntEl.textContent = `${macroHist.length} phiên đã lưu`;
+
+    const ch = getChart("chart-macro-history");
+    if (ch && macroHist.length) {
+      const dates = macroHist.map((x) => x.date_ymd);
+      ch.setOption(
+        {
+          animation: false,
+          tooltip: {
+            trigger: "axis",
+            backgroundColor: t.tooltipBg,
+            borderColor: t.tooltipBorder,
+            textStyle: { color: t.text, fontSize: 12 },
+          },
+          legend: { top: 0, textStyle: { color: t.muted, fontSize: 11 } },
+          grid: { left: 38, right: 16, top: 34, bottom: 26 },
+          xAxis: { type: "category", data: dates, axisLabel: { color: t.muted, fontSize: 10.5 }, axisLine: { lineStyle: { color: t.grid } } },
+          yAxis: { type: "value", min: 0, max: 100, axisLabel: { color: t.muted, fontSize: 10.5 }, splitLine: { lineStyle: { color: t.grid } } },
+          series: [
+            { name: "Vĩ mô Tổng", type: "line", smooth: 0.25, symbolSize: 6, lineStyle: { width: 2.6, color: t.accent }, itemStyle: { color: t.accent }, data: macroHist.map((x) => x.total_score) },
+            { name: "Ngoại sinh Mỹ", type: "line", smooth: 0.25, symbolSize: 5, lineStyle: { width: 1.8, type: "dashed", color: t.amber }, itemStyle: { color: t.amber }, data: macroHist.map((x) => x.ext_us_score) },
+            { name: "Nội tại VN", type: "line", smooth: 0.25, symbolSize: 5, lineStyle: { width: 1.8, color: t.emerald }, itemStyle: { color: t.emerald }, data: macroHist.map((x) => x.int_vn_score) },
+          ],
+        },
+        true
+      );
+    }
+
+    const wrEl = $("#signal-winrate-badge");
+    if (wrEl) {
+      if (bt && bt.buy_win_rate_pct != null) {
+        wrEl.textContent = `Win-Rate Mua: ${bt.buy_win_rate_pct}% (${bt.buy_evaluated} lệnh)`;
+      } else {
+        wrEl.textContent = `${bt?.total_signals || 0} tín hiệu đã ghi Turso`;
+      }
+    }
+
+    const tbody = $("#table-signal-backtest tbody");
+    if (tbody) {
+      const items = bt?.items || [];
+      if (!items.length) {
+        tbody.innerHTML = `<tr><td colspan="6" class="empty-state">Đang ghi nhận tín hiệu phiên đầu tiên lên Turso Cloud...</td></tr>`;
+      } else {
+        tbody.innerHTML = items
+          .slice(0, 20)
+          .map((it) => {
+            const isAvoid = it.tier_code === "AVOID";
+            const good = isAvoid ? it.pnl_pct <= 0 : it.pnl_pct >= 0;
+            const pnlCol = it.days_held === 0 ? t.muted : good ? t.emerald : t.rose;
+            const tierTag = it.tier_code === "DIAMOND" ? "💎 Kim cương" : it.tier_code === "ACCUMULATE" ? "🎯 Canh gom" : "🛑 Tránh";
+            return `
+              <tr>
+                <td>${esc(it.signal_date)}</td>
+                <td><strong>${esc(it.ticker)}</strong></td>
+                <td>${tierTag}</td>
+                <td>${fmtVnd(it.entry_price)}</td>
+                <td>${fmtVnd(it.current_price)}</td>
+                <td style="font-weight:700;color:${pnlCol}">${it.days_held === 0 ? "Hôm nay" : fmtSigned(it.pnl_pct, 2, "%")}</td>
+              </tr>`;
+          })
+          .join("");
+      }
+    }
   }
 
   function renderFusionQuadrantChart(rows) {

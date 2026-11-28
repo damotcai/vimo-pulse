@@ -682,6 +682,64 @@
 
     // 3. Foreign Flow Chart & Summary
     renderForeignFlow(flow);
+
+    // 4. VN30F1M Derivatives Basis & Full HOSE Market Breadth Strip (v14)
+    renderVnDerivAndBreadth(data.vn_deriv_breadth || {});
+  }
+
+  function renderVnDerivAndBreadth(db) {
+    const wrap = $("#vn-deriv-breadth-bar");
+    if (!wrap) return;
+    if (!db || !db.available) {
+      wrap.innerHTML = "";
+      return;
+    }
+    const t = getThemeTokens();
+    const f1m = db.vn30f1m || {};
+    const br = db.hose_breadth || {};
+    const basisCol = f1m.basis_tone === "emerald" ? t.emerald : f1m.basis_tone === "rose" ? t.rose : t.amber;
+    const brCol = br.tone === "emerald" ? t.emerald : br.tone === "rose" ? t.rose : t.amber;
+    const tot = Math.max(1, br.total || 1);
+    const advW = ((br.advancers || 0) / tot * 100).toFixed(1);
+    const uncW = ((br.unchanged || 0) / tot * 100).toFixed(1);
+    const decW = ((br.decliners || 0) / tot * 100).toFixed(1);
+
+    wrap.innerHTML = `
+      <div class="vn-deriv-card">
+        <div class="vn-deriv-head">
+          <span class="cio-diag-eyebrow">PHÁI SINH VN30F1M &amp; BASIS (SSI LIVE)</span>
+          <span class="delta-pill ${esc(f1m.basis_tone || "info")}">${esc(f1m.basis_label || "—")}</span>
+        </div>
+        ${f1m.available ? `
+          <div class="vn-deriv-row mono">
+            <span class="vn-deriv-big">${fmtNum(f1m.close, 1)}</span>
+            <span style="font-weight:700;color:${f1m.pct >= 0 ? t.emerald : t.rose}">${fmtSigned(f1m.pct, 2, "%")}</span>
+            <span style="font-weight:800;color:${basisCol}">Basis: ${f1m.basis != null ? fmtSigned(f1m.basis, 2, "đ") : "—"}</span>
+          </div>
+          <div style="font-size:11.5px;color:var(--text-muted)" class="mono">
+            VN30 cơ sở: <strong>${fmtNum(f1m.vn30_spot, 2)}</strong> · KLGD: <strong>${Number(f1m.volume || 0).toLocaleString("vi-VN")} HĐ</strong> · Ngày ${esc(f1m.date || "—")}
+          </div>
+        ` : `<div style="font-size:12px;color:var(--text-muted)">Đang chờ dữ liệu phái sinh VN30F1M...</div>`}
+      </div>
+
+      <div class="vn-deriv-card">
+        <div class="vn-deriv-head">
+          <span class="cio-diag-eyebrow">ĐỘ RỘNG TOÀN SÀN HOSE (${br.total || "—"} MÃ)</span>
+          <span class="mono" style="font-weight:800;font-size:12.5px;color:${brCol}">Tỷ lệ Tăng ${br.adv_ratio_pct ?? "—"}%</span>
+        </div>
+        ${br.available ? `
+          <div class="vn-deriv-row mono" style="font-size:12.5px">
+            <span style="color:${t.emerald};font-weight:800">▲ Tăng: ${br.advancers} (${br.ceiling || 0} trần)</span>
+            <span style="color:${t.amber};font-weight:700">■ Đứng: ${br.unchanged}</span>
+            <span style="color:${t.rose};font-weight:800">▼ Giảm: ${br.decliners} (${br.floor || 0} sàn)</span>
+          </div>
+          <div class="vn-breadth-bar" title="Tăng ${advW}% · Đứng ${uncW}% · Giảm ${decW}%">
+            <div style="width:${advW}%;background:${t.emerald}"></div>
+            <div style="width:${uncW}%;background:${t.amber}"></div>
+            <div style="width:${decW}%;background:${t.rose}"></div>
+          </div>
+        ` : `<div style="font-size:12px;color:var(--text-muted)">Đang tải độ rộng sàn HOSE...</div>`}
+      </div>`;
   }
 
   function renderVnMainChart(idx, overlays) {
@@ -3023,9 +3081,49 @@
 
   // =========================================================================
   // =========================================================================
-  // Instant SQLite DB Load + Smart Per-Source Incremental Sync (v11)
+  // Instant SQLite DB Load + Smart Per-Source Incremental Sync + Idle Prefetch (v14)
   // =========================================================================
   const LOCAL_DASH_KEY = "vimo_dash_snap_v11";
+  let lastRenderedSig = "";
+  let idlePrefetchStarted = false;
+
+  function _dashboardSignature(d) {
+    if (!d) return "";
+    const vni = d.vn_market?.indices?.VNINDEX?.close ?? "";
+    const sc = d.strategy?.total_score ?? "";
+    const cpi = (d.inflation?.core_cpi || []).length;
+    const fx = d.vn_money_fx?.fx_tiers?.latest?.free_sell ?? "";
+    const f1m = d.vn_deriv_breadth?.vn30f1m?.close ?? "";
+    const calN = (d.calendar?.events || []).length;
+    const pts = d.meta?.db_stats?.total_series_points ?? "";
+    return `${vni}|${sc}|${cpi}|${fx}|${f1m}|${calN}|${pts}`;
+  }
+
+  function scheduleIdlePrefetch() {
+    if (idlePrefetchStarted) return;
+    idlePrefetchStarted = true;
+    const run = () => {
+      window.__vimoPrefetch = window.__vimoPrefetch || {};
+      const targets = [
+        ["fusion_live", "/api/fusion/matrix?scenario=live&force=0"],
+        ["bctc_live", "/api/bctc/portfolio?scenario=live"],
+      ];
+      targets.forEach(([key, url]) => {
+        if (window.__vimoPrefetch[key]) return;
+        fetch(url, { cache: "no-store" })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => {
+            if (d && !d.error) window.__vimoPrefetch[key] = { ts: Date.now(), data: d };
+          })
+          .catch(() => {});
+      });
+    };
+    if ("requestIdleCallback" in window) {
+      window.requestIdleCallback(() => setTimeout(run, 1200), { timeout: 4000 });
+    } else {
+      setTimeout(run, 1800);
+    }
+  }
 
   function hydrateLocalDashboardSnapshot() {
     try {
@@ -3085,8 +3183,17 @@
         return true;
       }
 
-      renderDashboard(data);
+      const nextSig = _dashboardSignature(data);
+      const shouldRepaint = !state.data || nextSig !== lastRenderedSig || force;
+      if (shouldRepaint) {
+        renderDashboard(data);
+        lastRenderedSig = nextSig;
+      } else {
+        state.data = data;
+        renderFooterSources(data);
+      }
       persistLocalDashboardSnapshot(data);
+      scheduleIdlePrefetch();
 
       const updated = data.meta?.updated_at_vn || "";
       const parts = updated.split("·").map((s) => s.trim());

@@ -14,12 +14,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css?v=13" />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="stylesheet" href="/static/styles.css?v=14" />
   <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js" defer></script>
-  <script src="/static/bctc_module.js?v=13" defer></script>
-  <script src="/static/wyckoff_module.js?v=13" defer></script>
-  <script src="/static/pro_modules.js?v=13" defer></script>
-  <script src="/static/app.js?v=13" defer></script>
+  <script src="/static/bctc_module.js?v=14" defer></script>
+  <script src="/static/wyckoff_module.js?v=14" defer></script>
+  <script src="/static/pro_modules.js?v=14" defer></script>
+  <script src="/static/app.js?v=14" defer></script>
 </head>
 <body>
   <div class="app-shell" id="app-shell">
@@ -450,6 +451,9 @@
                 </div>
               </div>
             </div>
+
+            <!-- Live VN30F1M Derivatives Basis & Full HOSE Market Breadth Strip (v14) -->
+            <div class="vn-deriv-strip mt-sm" id="vn-deriv-breadth-bar"></div>
           </section>
 
           <!-- LIVE HOSE SECTOR ROTATION PLAYBOOK + 8 REPRESENTATIVE LEADERS -->
@@ -1874,6 +1878,44 @@
                   </thead>
                   <tbody></tbody>
                 </table>
+              </div>
+            </div>
+
+            <!-- TURSO CLOUD MACRO HISTORY & AUTOMATED SIGNAL BACKTEST / WIN-RATE (v14) -->
+            <div class="cio-hist-grid mt-sm" id="cio-history-panel">
+              <div class="panel">
+                <div class="panel-head compact">
+                  <div>
+                    <h3 class="panel-title">📈 Diễn biến Điểm La bàn Vĩ mô (Lưu trên Turso Cloud)</h3>
+                    <p class="panel-sub">Theo dõi độ dốc cải thiện / suy yếu của Vĩ mô Tổng · Ngoại sinh Mỹ · Nội tại VN theo từng phiên</p>
+                  </div>
+                  <span class="source-tag mono" id="macro-hist-count">— phiên</span>
+                </div>
+                <div class="chart-box chart-sm" id="chart-macro-history"></div>
+              </div>
+              <div class="panel">
+                <div class="panel-head compact">
+                  <div>
+                    <h3 class="panel-title">🎯 Nhật ký Khuyến nghị &amp; Backtest Win-Rate Thực tế</h3>
+                    <p class="panel-sub">Tự động lưu tín hiệu Kim cương / Canh gom / Tránh đu đỉnh lên Turso &amp; đo P&amp;L thực tế</p>
+                  </div>
+                  <span class="source-tag mono" id="signal-winrate-badge">Đang tích lũy...</span>
+                </div>
+                <div class="table-wrap" style="max-height:260px;overflow-y:auto">
+                  <table class="data-table mono-nums" id="table-signal-backtest">
+                    <thead>
+                      <tr>
+                        <th>Ngày</th>
+                        <th>Mã</th>
+                        <th>Hạng</th>
+                        <th>Giá báo</th>
+                        <th>Hiện tại</th>
+                        <th>P&amp;L %</th>
+                      </tr>
+                    </thead>
+                    <tbody></tbody>
+                  </table>
+                </div>
               </div>
             </div>
           </section>
