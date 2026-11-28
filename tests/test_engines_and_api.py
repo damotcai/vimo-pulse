@@ -221,6 +221,17 @@ class TestHardenedHTTPServer(unittest.TestCase):
         self.assertEqual(statuses[:5], [400, 400, 400, 400, 400])
         self.assertEqual(statuses[5], 429)
 
+    def test_gzip_compression_and_etag_304_on_static(self) -> None:
+        status, headers, raw = self._request("GET", "/static/sw.js?v=14", headers={"Accept-Encoding": "gzip"})
+        self.assertEqual(status, 200)
+        self.assertEqual(headers.get("content-encoding"), "gzip")
+        self.assertIn("immutable", headers.get("cache-control", ""))
+        etag = headers.get("etag")
+        self.assertTrue(etag)
+
+        status2, _, _ = self._request("GET", "/static/sw.js?v=14", headers={"If-None-Match": etag})
+        self.assertEqual(status2, 304)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -152,6 +152,27 @@ class TestSQLiteIncrementalStore(unittest.TestCase):
                 self.assertEqual(pts[0]["date"], "2026-10")
                 self.assertEqual(db.get_db_stats()["engine"], "Turso Cloud + SQLite WAL")
 
+    def test_macro_score_and_signal_history_persistence(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            db = MacroDatabase(Path(td) / "hist.db")
+            db.record_macro_score("2026-11-28", 42.0, ext_us_score=17.0, int_vn_score=10.0, vni_close=1653.9, stance="Thận trọng")
+            db.record_macro_score("2026-11-29", 45.0, ext_us_score=22.0, int_vn_score=15.0, vni_close=1665.0, stance="Thận trọng")
+            mh = db.load_macro_score_history(limit=30)
+            self.assertEqual(len(mh), 2)
+            self.assertEqual([x["date_ymd"] for x in mh], ["2026-11-28", "2026-11-29"])
+            self.assertEqual(mh[-1]["total_score"], 45.0)
+
+            rows = [
+                {"ticker": "SAB", "tier_code": "DIAMOND", "triple_score": 77.0, "price": 43600, "fair_value_macro": 50900, "wyckoff_stage": "ACCUMULATION"},
+                {"ticker": "VIC", "tier_code": "AVOID", "triple_score": 59.0, "price": 235000, "fair_value_macro": 78000, "wyckoff_stage": "ACCUMULATION"},
+            ]
+            ins1 = db.record_signal_snapshots("2026-11-29", rows, macro_score=42.0)
+            ins2 = db.record_signal_snapshots("2026-11-29", rows, macro_score=42.0)
+            self.assertEqual(ins1, 2)
+            self.assertEqual(ins2, 0)  # Immutable per date+ticker
+            sh = db.load_signal_history(limit=10)
+            self.assertEqual(len(sh), 2)
+
 
 if __name__ == "__main__":
     unittest.main()
