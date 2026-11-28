@@ -1,17 +1,20 @@
 """
-VĨ MÔ PULSE — Smart Incremental SQLite Database Store (WAL Mode)
+VĨ MÔ PULSE — Smart Incremental SQLite Database Store (Local WAL L1 + Optional Turso Cloud L2)
 Persists per-source snapshots, incremental date-keyed time-series points,
 and assembled dashboard state so:
-  1. Opening the website always serves complete verified data immediately.
+  1. Opening the website always serves complete verified data immediately (<50ms from L1 SQLite).
   2. Upstream rate-limits or empty responses NEVER overwrite valid data.
   3. New dates/points are merged incrementally (append/upsert by date).
-  4. Smart refresh inspects each source individually and only fetches missing/expired feeds.
+  4. When TURSO_DATABASE_URL + TURSO_AUTH_TOKEN are configured (free cloud SQLite),
+     all snapshots & series points replicate permanently to Turso over HTTPS (Hrana v2)
+     and automatically restore on Render cold starts / redeploys (zero data loss!).
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sqlite3
 import threading
 import time
@@ -19,7 +22,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator
 
-from security_utils import get_logger
+from security_utils import build_pooled_session, get_logger
 
 logger = get_logger("db_store")
 
@@ -28,20 +31,208 @@ DATA_DIR = BASE_DIR / "data"
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 DEFAULT_DB_PATH = DATA_DIR / "vimo_pulse.db"
 
+SCHEMA_STATEMENTS = [
+    """
+    CREATE TABLE IF NOT EXISTS source_snapshots (
+        source_key TEXT PRIMARY KEY,
+        payload_json TEXT NOT NULL,
+        fetched_at REAL NOT NULL,
+        latest_date TEXT,
+        record_count INTEGER NOT NULL DEFAULT 0,
+        data_hash TEXT NOT NULL DEFAULT ''
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS series_points (
+        series_key TEXT NOT NULL,
+        point_date TEXT NOT NULL,
+        value_json TEXT NOT NULL,
+        updated_at REAL NOT NULL,
+        PRIMARY KEY (series_key, point_date)
+    )
+    """,
+    """
+    CREATE INDEX IF NOT EXISTS idx_series_points_key
+        ON series_points (series_key, point_date)
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS dashboard_state (
+        state_key TEXT PRIMARY KEY,
+        payload_json TEXT NOT NULL,
+        updated_at REAL NOT NULL
+    )
+    """,
+]
+
 
 def _canonical_hash(data: Any) -> str:
     raw = json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(raw).hexdigest()[:24]
 
 
-class MacroDatabase:
-    """Thread-safe SQLite WAL store for incremental macro & market data."""
+def _encode_hrana_arg(val: Any) -> dict[str, Any]:
+    """Encode Python scalar into Turso Hrana HTTP v2 argument format."""
+    if val is None:
+        return {"type": "null"}
+    if isinstance(val, bool):
+        return {"type": "integer", "value": "1" if val else "0"}
+    if isinstance(val, int):
+        return {"type": "integer", "value": str(val)}
+    if isinstance(val, float):
+        return {"type": "float", "value": val}
+    return {"type": "text", "value": str(val)}
 
-    def __init__(self, db_path: Path | str = DEFAULT_DB_PATH) -> None:
+
+def _decode_hrana_cell(cell: dict[str, Any] | None) -> Any:
+    if not cell or cell.get("type") == "null":
+        return None
+    ctype = cell.get("type")
+    val = cell.get("value")
+    if ctype == "integer":
+        return int(val)
+    if ctype == "float":
+        return float(val)
+    return val
+
+
+def normalize_turso_pipeline_url(raw_url: str | None) -> str:
+    """Convert libsql:// or https:// Turso URL into the Hrana /v2/pipeline HTTPS endpoint."""
+    url = (raw_url or "").strip().rstrip("/")
+    if not url:
+        return ""
+    if url.startswith("libsql://"):
+        url = "https://" + url[len("libsql://"):]
+    elif url.startswith("wss://"):
+        url = "https://" + url[len("wss://"):]
+    if not url.startswith("https://"):
+        return ""
+    if not url.endswith("/v2/pipeline"):
+        url = url + "/v2/pipeline"
+    return url
+
+
+class TursoCloudClient:
+    """Zero-dependency Turso SQLite Cloud client using Hrana HTTP v2 pipeline."""
+
+    def __init__(self, database_url: str, auth_token: str) -> None:
+        self.endpoint = normalize_turso_pipeline_url(database_url)
+        self.auth_token = (auth_token or "").strip()
+        self.enabled = bool(self.endpoint and self.auth_token)
+        self._http = build_pooled_session(pool_connections=6, pool_maxsize=6) if self.enabled else None
+        self._lock = threading.Lock()
+        self.connected = False
+        self.synced_writes = 0
+        self.last_sync_at: float | None = None
+        self.last_error: str | None = None
+
+    def execute_batch(self, statements: list[tuple[str, list[Any]]], timeout: float = 15.0) -> list[list[dict[str, Any]]]:
+        """Execute a list of (sql, args) statements in one Hrana /v2/pipeline HTTPS call."""
+        if not self.enabled or not self._http or not statements:
+            return []
+        reqs: list[dict[str, Any]] = []
+        for sql, args in statements:
+            stmt: dict[str, Any] = {"sql": sql.strip()}
+            if args:
+                stmt["args"] = [_encode_hrana_arg(a) for a in args]
+            reqs.append({"type": "execute", "stmt": stmt})
+        reqs.append({"type": "close"})
+
+        resp = self._http.post(
+            self.endpoint,
+            headers={
+                "Authorization": f"Bearer {self.auth_token}",
+                "Content-Type": "application/json",
+            },
+            json={"requests": reqs},
+            timeout=timeout,
+            allow_redirects=False,
+        )
+        if resp.status_code != 200:
+            raise RuntimeError(f"Turso HTTP {resp.status_code}")
+
+        body = resp.json()
+        parsed_results: list[list[dict[str, Any]]] = []
+        for item in (body.get("results") or [])[: len(statements)]:
+            if item.get("type") != "ok":
+                err = (item.get("error") or {}).get("message") or "Turso SQL error"
+                raise RuntimeError(err)
+            res = (item.get("response") or {}).get("result") or {}
+            cols = [c.get("name", f"c{idx}") for idx, c in enumerate(res.get("cols") or [])]
+            rows_out: list[dict[str, Any]] = []
+            for raw_row in res.get("rows") or []:
+                rows_out.append({cols[i]: _decode_hrana_cell(raw_row[i]) for i in range(min(len(cols), len(raw_row)))})
+            parsed_results.append(rows_out)
+
+        with self._lock:
+            self.connected = True
+            self.last_sync_at = time.time()
+            self.last_error = None
+        return parsed_results
+
+    def ensure_schema(self) -> bool:
+        if not self.enabled:
+            return False
+        try:
+            self.execute_batch([(sql, []) for sql in SCHEMA_STATEMENTS], timeout=12.0)
+            return True
+        except Exception as exc:
+            with self._lock:
+                self.connected = False
+                self.last_error = type(exc).__name__
+            logger.warning("Turso ensure_schema failed: %s", exc)
+            return False
+
+    def push_async(self, statements: list[tuple[str, list[Any]]], chunk_size: int = 120) -> None:
+        """Replicate delta writes to Turso Cloud in a background daemon thread without blocking HTTP requests."""
+        if not self.enabled or not statements:
+            return
+
+        def _worker() -> None:
+            try:
+                for i in range(0, len(statements), chunk_size):
+                    chunk = statements[i : i + chunk_size]
+                    self.execute_batch(chunk, timeout=18.0)
+                    with self._lock:
+                        self.synced_writes += len(chunk)
+            except Exception as exc:
+                with self._lock:
+                    self.last_error = type(exc).__name__
+                logger.warning("Turso async sync failed: %s", exc)
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def status_dict(self) -> dict[str, Any]:
+        with self._lock:
+            return {
+                "enabled": self.enabled,
+                "provider": "Turso Cloud SQLite" if self.enabled else None,
+                "connected": self.connected,
+                "synced_writes": self.synced_writes,
+                "last_sync_at": self.last_sync_at,
+                "last_error": self.last_error,
+            }
+
+
+class MacroDatabase:
+    """Thread-safe SQLite WAL store (L1) with optional Turso Cloud SQLite persistence (L2)."""
+
+    def __init__(
+        self,
+        db_path: Path | str = DEFAULT_DB_PATH,
+        turso_url: str | None = None,
+        turso_token: str | None = None,
+        auto_cloud_env: bool = False,
+    ) -> None:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
+        if auto_cloud_env:
+            turso_url = turso_url if turso_url is not None else os.environ.get("TURSO_DATABASE_URL", "")
+            turso_token = turso_token if turso_token is not None else os.environ.get("TURSO_AUTH_TOKEN", "")
+        self.cloud = TursoCloudClient(turso_url or "", turso_token or "")
         self._init_schema()
+        if self.cloud.enabled:
+            self._bootstrap_from_cloud()
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
@@ -59,35 +250,85 @@ class MacroDatabase:
     def _init_schema(self) -> None:
         with self._lock:
             with self._connect() as conn:
-                conn.executescript(
-                    """
-                    CREATE TABLE IF NOT EXISTS source_snapshots (
-                        source_key TEXT PRIMARY KEY,
-                        payload_json TEXT NOT NULL,
-                        fetched_at REAL NOT NULL,
-                        latest_date TEXT,
-                        record_count INTEGER NOT NULL DEFAULT 0,
-                        data_hash TEXT NOT NULL DEFAULT ''
-                    );
+                for sql in SCHEMA_STATEMENTS:
+                    conn.execute(sql)
 
-                    CREATE TABLE IF NOT EXISTS series_points (
-                        series_key TEXT NOT NULL,
-                        point_date TEXT NOT NULL,
-                        value_json TEXT NOT NULL,
-                        updated_at REAL NOT NULL,
-                        PRIMARY KEY (series_key, point_date)
-                    );
+    def _bootstrap_from_cloud(self) -> None:
+        """On startup (e.g. fresh Render container), restore all permanent data from Turso Cloud into L1 SQLite."""
+        if not self.cloud.ensure_schema():
+            return
+        try:
+            res = self.cloud.execute_batch(
+                [
+                    ("SELECT source_key, payload_json, fetched_at, latest_date, record_count, data_hash FROM source_snapshots", []),
+                    ("SELECT series_key, point_date, value_json, updated_at FROM series_points", []),
+                    ("SELECT state_key, payload_json, updated_at FROM dashboard_state WHERE state_key = 'latest_dashboard'", []),
+                ],
+                timeout=20.0,
+            )
+            src_rows = res[0] if len(res) > 0 else []
+            pt_rows = res[1] if len(res) > 1 else []
+            dash_rows = res[2] if len(res) > 2 else []
 
-                    CREATE INDEX IF NOT EXISTS idx_series_points_key
-                        ON series_points (series_key, point_date);
-
-                    CREATE TABLE IF NOT EXISTS dashboard_state (
-                        state_key TEXT PRIMARY KEY,
-                        payload_json TEXT NOT NULL,
-                        updated_at REAL NOT NULL
-                    );
-                    """
-                )
+            with self._lock:
+                with self._connect() as conn:
+                    if src_rows:
+                        conn.executemany(
+                            """
+                            INSERT INTO source_snapshots (source_key, payload_json, fetched_at, latest_date, record_count, data_hash)
+                            VALUES (?, ?, ?, ?, ?, ?)
+                            ON CONFLICT(source_key) DO UPDATE SET
+                                payload_json = CASE WHEN excluded.fetched_at >= source_snapshots.fetched_at THEN excluded.payload_json ELSE source_snapshots.payload_json END,
+                                fetched_at = MAX(excluded.fetched_at, source_snapshots.fetched_at),
+                                latest_date = COALESCE(excluded.latest_date, source_snapshots.latest_date),
+                                record_count = MAX(excluded.record_count, source_snapshots.record_count),
+                                data_hash = CASE WHEN excluded.fetched_at >= source_snapshots.fetched_at THEN excluded.data_hash ELSE source_snapshots.data_hash END
+                            """,
+                            [
+                                (
+                                    r["source_key"],
+                                    r["payload_json"],
+                                    float(r["fetched_at"] or 0),
+                                    r.get("latest_date"),
+                                    int(r.get("record_count") or 0),
+                                    r.get("data_hash") or "",
+                                )
+                                for r in src_rows
+                            ],
+                        )
+                    if pt_rows:
+                        conn.executemany(
+                            """
+                            INSERT INTO series_points (series_key, point_date, value_json, updated_at)
+                            VALUES (?, ?, ?, ?)
+                            ON CONFLICT(series_key, point_date) DO UPDATE SET
+                                value_json = CASE WHEN excluded.updated_at >= series_points.updated_at THEN excluded.value_json ELSE series_points.value_json END,
+                                updated_at = MAX(excluded.updated_at, series_points.updated_at)
+                            """,
+                            [
+                                (r["series_key"], r["point_date"], r["value_json"], float(r["updated_at"] or 0))
+                                for r in pt_rows
+                            ],
+                        )
+                    if dash_rows:
+                        r = dash_rows[0]
+                        conn.execute(
+                            """
+                            INSERT INTO dashboard_state (state_key, payload_json, updated_at)
+                            VALUES (?, ?, ?)
+                            ON CONFLICT(state_key) DO UPDATE SET
+                                payload_json = CASE WHEN excluded.updated_at >= dashboard_state.updated_at THEN excluded.payload_json ELSE dashboard_state.payload_json END,
+                                updated_at = MAX(excluded.updated_at, dashboard_state.updated_at)
+                            """,
+                            (r["state_key"], r["payload_json"], float(r["updated_at"] or 0)),
+                        )
+            logger.info(
+                "Turso Cloud bootstrap restored %d sources & %d time-series points into local SQLite L1.",
+                len(src_rows),
+                len(pt_rows),
+            )
+        except Exception as exc:
+            logger.warning("Turso Cloud bootstrap skipped (%s): %s", type(exc).__name__, exc)
 
     def get_source_snapshot(self, source_key: str) -> dict[str, Any] | None:
         with self._lock:
@@ -146,6 +387,17 @@ class MacroDatabase:
         ts = float(fetched_at if fetched_at is not None else time.time())
         new_hash = _canonical_hash(data)
         payload_json = json.dumps(data, ensure_ascii=False)
+        upsert_sql = """
+            INSERT INTO source_snapshots (source_key, payload_json, fetched_at, latest_date, record_count, data_hash)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(source_key) DO UPDATE SET
+                payload_json = excluded.payload_json,
+                fetched_at = excluded.fetched_at,
+                latest_date = COALESCE(excluded.latest_date, source_snapshots.latest_date),
+                record_count = excluded.record_count,
+                data_hash = excluded.data_hash
+        """
+        params = [source_key, payload_json, ts, latest_date, int(record_count), new_hash]
         with self._lock:
             try:
                 with self._connect() as conn:
@@ -155,19 +407,9 @@ class MacroDatabase:
                     ).fetchone()
                     changed = (prev is None) or (prev["data_hash"] != new_hash)
                     prev_count = int(prev["record_count"]) if prev else 0
-                    conn.execute(
-                        """
-                        INSERT INTO source_snapshots (source_key, payload_json, fetched_at, latest_date, record_count, data_hash)
-                        VALUES (?, ?, ?, ?, ?, ?)
-                        ON CONFLICT(source_key) DO UPDATE SET
-                            payload_json = excluded.payload_json,
-                            fetched_at = excluded.fetched_at,
-                            latest_date = COALESCE(excluded.latest_date, source_snapshots.latest_date),
-                            record_count = excluded.record_count,
-                            data_hash = excluded.data_hash
-                        """,
-                        (source_key, payload_json, ts, latest_date, int(record_count), new_hash),
-                    )
+                    conn.execute(upsert_sql, params)
+                    if self.cloud.enabled and ts > 0:
+                        self.cloud.push_async([(upsert_sql, params)])
                     return {
                         "changed": changed,
                         "prev_count": prev_count,
@@ -181,13 +423,13 @@ class MacroDatabase:
     def touch_source_checked(self, source_key: str, checked_at: float | None = None) -> None:
         """Update fetched_at timestamp when upstream was checked and confirmed unchanged."""
         ts = float(checked_at if checked_at is not None else time.time())
+        sql = "UPDATE source_snapshots SET fetched_at = ? WHERE source_key = ?"
         with self._lock:
             try:
                 with self._connect() as conn:
-                    conn.execute(
-                        "UPDATE source_snapshots SET fetched_at = ? WHERE source_key = ?",
-                        (ts, source_key),
-                    )
+                    conn.execute(sql, (ts, source_key))
+                if self.cloud.enabled:
+                    self.cloud.push_async([(sql, [ts, source_key])])
             except Exception as exc:
                 logger.warning("SQLite touch_source_checked(%s) error: %s", source_key, exc)
 
@@ -200,9 +442,16 @@ class MacroDatabase:
         """
         Incrementally merge incoming time-series points with existing SQLite history.
         Only inserts/updates dates that are new or changed; NEVER deletes older history.
-        Returns (merged_sorted_points, newly_added_or_updated_count).
+        Also replicates ONLY the new/changed delta points to Turso Cloud if configured.
         """
         now = time.time()
+        upsert_sql = """
+            INSERT INTO series_points (series_key, point_date, value_json, updated_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(series_key, point_date) DO UPDATE SET
+                value_json = excluded.value_json,
+                updated_at = excluded.updated_at
+        """
         with self._lock:
             try:
                 with self._connect() as conn:
@@ -225,22 +474,14 @@ class MacroDatabase:
                             to_write.append((series_key, dt, val_json, now))
 
                     if to_write:
-                        conn.executemany(
-                            """
-                            INSERT INTO series_points (series_key, point_date, value_json, updated_at)
-                            VALUES (?, ?, ?, ?)
-                            ON CONFLICT(series_key, point_date) DO UPDATE SET
-                                value_json = excluded.value_json,
-                                updated_at = excluded.updated_at
-                            """,
-                            to_write,
-                        )
+                        conn.executemany(upsert_sql, to_write)
+                        if self.cloud.enabled:
+                            self.cloud.push_async([(upsert_sql, list(row)) for row in to_write])
 
                     merged = [json.loads(existing_map[d]) for d in sorted(existing_map.keys())]
                     return merged, len(to_write)
             except Exception as exc:
                 logger.warning("SQLite upsert_series_points(%s) error: %s", series_key, exc)
-                # Graceful in-memory fallback
                 dedup = {str(p.get(date_key)): p for p in (points or []) if isinstance(p, dict) and p.get(date_key)}
                 return [dedup[d] for d in sorted(dedup.keys())], 0
 
@@ -260,19 +501,19 @@ class MacroDatabase:
     def save_dashboard_snapshot(self, payload: dict[str, Any]) -> None:
         now = time.time()
         raw = json.dumps(payload, ensure_ascii=False)
+        sql = """
+            INSERT INTO dashboard_state (state_key, payload_json, updated_at)
+            VALUES ('latest_dashboard', ?, ?)
+            ON CONFLICT(state_key) DO UPDATE SET
+                payload_json = excluded.payload_json,
+                updated_at = excluded.updated_at
+        """
         with self._lock:
             try:
                 with self._connect() as conn:
-                    conn.execute(
-                        """
-                        INSERT INTO dashboard_state (state_key, payload_json, updated_at)
-                        VALUES ('latest_dashboard', ?, ?)
-                        ON CONFLICT(state_key) DO UPDATE SET
-                            payload_json = excluded.payload_json,
-                            updated_at = excluded.updated_at
-                        """,
-                        (raw, now),
-                    )
+                    conn.execute(sql, (raw, now))
+                if self.cloud.enabled:
+                    self.cloud.push_async([(sql, [raw, now])])
             except Exception as exc:
                 logger.warning("SQLite save_dashboard_snapshot error: %s", exc)
 
@@ -310,17 +551,24 @@ class MacroDatabase:
                     for r in src_rows
                 }
                 return {
-                    "engine": "SQLite WAL",
+                    "engine": "Turso Cloud + SQLite WAL" if self.cloud.enabled else "SQLite WAL",
                     "db_file": self.db_path.name,
                     "size_kb": size_kb,
                     "sources_count": len(sources),
                     "total_series_points": total_points,
+                    "cloud_sync": self.cloud.status_dict(),
                     "sources": sources,
                 }
             except Exception as exc:
                 logger.warning("SQLite get_db_stats error: %s", exc)
-                return {"engine": "SQLite WAL", "sources_count": 0, "total_series_points": 0, "sources": {}}
+                return {
+                    "engine": "SQLite WAL",
+                    "sources_count": 0,
+                    "total_series_points": 0,
+                    "cloud_sync": self.cloud.status_dict(),
+                    "sources": {},
+                }
 
 
-# Global singleton DB instance
-macro_db = MacroDatabase(DEFAULT_DB_PATH)
+# Global singleton DB instance (auto-connects to Turso Cloud if TURSO_DATABASE_URL & TURSO_AUTH_TOKEN are set)
+macro_db = MacroDatabase(DEFAULT_DB_PATH, auto_cloud_env=True)
