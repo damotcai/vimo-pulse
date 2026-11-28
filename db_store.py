@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import queue
 import sqlite3
 import threading
 import time
@@ -118,12 +119,32 @@ class TursoCloudClient:
         self.endpoint = normalize_turso_pipeline_url(database_url)
         self.auth_token = (auth_token or "").strip()
         self.enabled = bool(self.endpoint and self.auth_token)
-        self._http = build_pooled_session(pool_connections=6, pool_maxsize=6) if self.enabled else None
+        self._http = build_pooled_session(pool_connections=4, pool_maxsize=4) if self.enabled else None
         self._lock = threading.Lock()
         self.connected = False
         self.synced_writes = 0
         self.last_sync_at: float | None = None
         self.last_error: str | None = None
+        self._queue: queue.Queue[list[tuple[str, list[Any]]]] = queue.Queue(maxsize=256)
+        if self.enabled:
+            threading.Thread(target=self._sync_loop, daemon=True, name="turso-sync").start()
+
+    def _sync_loop(self) -> None:
+        """Single serialized background writer to Turso Cloud (prevents concurrent write-lock timeouts)."""
+        while True:
+            batch = self._queue.get()
+            try:
+                for i in range(0, len(batch), 80):
+                    chunk = batch[i : i + 80]
+                    self.execute_batch(chunk, timeout=25.0)
+                    with self._lock:
+                        self.synced_writes += len(chunk)
+            except Exception as exc:
+                with self._lock:
+                    self.last_error = type(exc).__name__
+                logger.warning("Turso async sync failed: %s", exc)
+            finally:
+                self._queue.task_done()
 
     def execute_batch(self, statements: list[tuple[str, list[Any]]], timeout: float = 15.0) -> list[list[dict[str, Any]]]:
         """Execute a list of (sql, args) statements in one Hrana /v2/pipeline HTTPS call."""
@@ -182,24 +203,14 @@ class TursoCloudClient:
             logger.warning("Turso ensure_schema failed: %s", exc)
             return False
 
-    def push_async(self, statements: list[tuple[str, list[Any]]], chunk_size: int = 120) -> None:
-        """Replicate delta writes to Turso Cloud in a background daemon thread without blocking HTTP requests."""
+    def push_async(self, statements: list[tuple[str, list[Any]]], chunk_size: int = 80) -> None:
+        """Enqueue delta writes to the single serialized Turso background worker without blocking HTTP requests."""
         if not self.enabled or not statements:
             return
-
-        def _worker() -> None:
-            try:
-                for i in range(0, len(statements), chunk_size):
-                    chunk = statements[i : i + chunk_size]
-                    self.execute_batch(chunk, timeout=18.0)
-                    with self._lock:
-                        self.synced_writes += len(chunk)
-            except Exception as exc:
-                with self._lock:
-                    self.last_error = type(exc).__name__
-                logger.warning("Turso async sync failed: %s", exc)
-
-        threading.Thread(target=_worker, daemon=True).start()
+        try:
+            self._queue.put_nowait(list(statements))
+        except queue.Full:
+            logger.warning("Turso sync queue full — skipping transient batch.")
 
     def status_dict(self) -> dict[str, Any]:
         with self._lock:

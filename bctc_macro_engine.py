@@ -704,7 +704,7 @@ def scrape_universe(tickers: list[str] | None = None) -> dict[str, Any]:
             "current_price": b["current_price"],
         }
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
         futs = {ex.submit(_one, s): s for s in targets}
         for fut in concurrent.futures.as_completed(futs):
             sym = futs[fut]
@@ -715,12 +715,19 @@ def scrape_universe(tickers: list[str] | None = None) -> dict[str, Any]:
     return results
 
 
+_universe_load_lock = threading.Lock()
+
+
 def ensure_default_universe_loaded() -> list[dict[str, Any]]:
-    """Nếu kho BCTC đang trống (VD lần đầu chạy trên cloud Render), tự động cào song song 8 ngành chuẩn."""
+    """Nếu kho BCTC đang trống (VD lần đầu chạy trên cloud Render), tự động cào song song rổ VN30 cốt lõi (có khóa chống cào trùng)."""
     cached = list_cached_companies()
-    if not cached:
-        scrape_universe(DEFAULT_TICKERS)
+    if cached:
+        return cached
+    with _universe_load_lock:
         cached = list_cached_companies()
+        if not cached:
+            scrape_universe(DEFAULT_TICKERS)
+            cached = list_cached_companies()
     return cached
 
 

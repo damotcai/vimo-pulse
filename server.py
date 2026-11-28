@@ -188,7 +188,7 @@ class MacroHandler(BaseHTTPRequestHandler):
     def setup(self) -> None:
         super().setup()
         try:
-            self.connection.settimeout(30.0)
+            self.connection.settimeout(60.0)
         except OSError:
             pass
 
@@ -690,12 +690,16 @@ def run_server(host: str = "127.0.0.1", port: int = 8765) -> None:
     else:
         _latest_payload = None
 
-    # Kick off immediate background live data sync on server startup (critical for Render cold starts!)
+    # Kick off immediate background live data + BCTC universe sync on startup (prevents Render 30s timeout on Tab 6/7/8!)
     def _boot_warmup() -> None:
         try:
-            get_dashboard_payload(mode="live", force=not _is_fresh_snapshot(_latest_payload, max_age=600))
+            get_dashboard_payload(mode="smart", force=not _is_fresh_snapshot(_latest_payload, max_age=600))
         except Exception as exc:
             logger.warning("Startup dashboard warmup failed: %s", exc)
+        try:
+            ensure_default_universe_loaded()
+        except Exception as exc:
+            logger.warning("Startup BCTC universe warmup failed: %s", exc)
 
     threading.Thread(target=_boot_warmup, daemon=True).start()
 
