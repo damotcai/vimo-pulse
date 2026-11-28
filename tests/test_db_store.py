@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import macro_fetcher
-from db_store import MacroDatabase
+from db_store import MacroDatabase, _encode_hrana_arg, normalize_turso_pipeline_url
 
 
 class TestSQLiteIncrementalStore(unittest.TestCase):
@@ -102,6 +102,55 @@ class TestSQLiteIncrementalStore(unittest.TestCase):
             self.assertEqual(stats["engine"], "SQLite WAL")
             self.assertEqual(stats["sources_count"], 1)
             self.assertEqual(stats["total_series_points"], 1)
+            self.assertFalse(stats["cloud_sync"]["enabled"])
+
+    def test_turso_hrana_encoding_url_and_cold_boot_restore(self) -> None:
+        self.assertEqual(
+            normalize_turso_pipeline_url("libsql://vimo-damotcai.aws-ap-southeast-1.turso.io"),
+            "https://vimo-damotcai.aws-ap-southeast-1.turso.io/v2/pipeline",
+        )
+        self.assertEqual(_encode_hrana_arg(None), {"type": "null"})
+        self.assertEqual(_encode_hrana_arg(42), {"type": "integer", "value": "42"})
+        self.assertEqual(_encode_hrana_arg(3.26), {"type": "float", "value": 3.26})
+        self.assertEqual(_encode_hrana_arg("VCB"), {"type": "text", "value": "VCB"})
+
+        # Simulate Render cold boot restoring permanent snapshots & series from Turso Cloud into fresh L1 SQLite
+        fake_cloud_rows = [
+            [
+                {
+                    "source_key": "vcb",
+                    "payload_json": '{"usd": {"sell": 26030}}',
+                    "fetched_at": 1795850000.0,
+                    "latest_date": "2026-11-28",
+                    "record_count": 1,
+                    "data_hash": "abc123",
+                }
+            ],
+            [
+                {
+                    "series_key": "bls:core_cpi",
+                    "point_date": "2026-10",
+                    "value_json": '{"date": "2026-10", "yoy": 2.57}',
+                    "updated_at": 1795850000.0,
+                }
+            ],
+            [],
+        ]
+        with tempfile.TemporaryDirectory() as td:
+            with patch("db_store.TursoCloudClient.ensure_schema", return_value=True), \
+                 patch("db_store.TursoCloudClient.execute_batch", return_value=fake_cloud_rows):
+                db = MacroDatabase(
+                    Path(td) / "fresh_render.db",
+                    turso_url="libsql://vimo-demo.turso.io",
+                    turso_token="eyJ-fake-token",
+                )
+                snap = db.get_source_snapshot("vcb")
+                self.assertIsNotNone(snap)
+                self.assertEqual(snap["data"]["usd"]["sell"], 26030)
+                pts = db.load_series_points("bls:core_cpi")
+                self.assertEqual(len(pts), 1)
+                self.assertEqual(pts[0]["date"], "2026-10")
+                self.assertEqual(db.get_db_stats()["engine"], "Turso Cloud + SQLite WAL")
 
 
 if __name__ == "__main__":
