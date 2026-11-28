@@ -29,6 +29,7 @@ from bctc_macro_engine import (
     load_company_bundle,
     scrape_company,
 )
+from db_store import macro_db
 from macro_fetcher import fetch_watchlist_stocks
 from security_utils import build_pooled_session, get_logger, validate_telegram_creds
 from wyckoff_engine import analyze_wyckoff
@@ -337,6 +338,23 @@ def build_triple_fusion_matrix(
             f"{top_pick['tier_label']} · Upside {top_pick['upside_pct']:+.1f}%)."
         )
 
+    cio_diag = build_cio_market_diagnosis(dashboard, rows, macro_ctx)
+    today_ymd = datetime.now(VN_TZ).strftime("%Y-%m-%d")
+    if scenario == "live":
+        try:
+            vni_close = (cio_diag.get("index_distortion") or {}).get("vni_close")
+            macro_db.record_macro_score(
+                date_ymd=today_ymd,
+                total_score=float(macro_ctx.get("macro_score") or 50),
+                ext_us_score=float((cio_diag.get("external_us") or {}).get("score") or 50),
+                int_vn_score=float((cio_diag.get("internal_vn") or {}).get("score") or 50),
+                vni_close=float(vni_close) if vni_close else None,
+                stance=str(macro_ctx.get("stance_short") or ""),
+            )
+            macro_db.record_signal_snapshots(today_ymd, rows, macro_score=macro_ctx.get("macro_score"))
+        except Exception as exc:
+            logger.debug("History recording skipped: %s", exc)
+
     payload = {
         "updated_at_vn": _now_vn_str(),
         "scenario": scenario,
@@ -355,7 +373,9 @@ def build_triple_fusion_matrix(
         "summary": summary_text,
         "rows": rows,
         "failed_tickers": sorted(failed_tickers),
-        "cio_diagnosis": build_cio_market_diagnosis(dashboard, rows, macro_ctx),
+        "cio_diagnosis": cio_diag,
+        "macro_history": macro_db.load_macro_score_history(limit=90),
+        "signal_backtest": build_signal_backtest_report(rows),
     }
 
     with _fusion_lock:
@@ -364,6 +384,68 @@ def build_triple_fusion_matrix(
             del _fusion_cache[oldest_k]
         _fusion_cache[cache_key] = (time.time(), payload)
     return payload
+
+
+def build_signal_backtest_report(fusion_rows: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """Đối chiếu Nhật ký Tín hiệu 3-in-1 đã lưu trên Turso/SQLite với thị giá hiện tại để đo Win-Rate thực tế."""
+    history = macro_db.load_signal_history(limit=120)
+    live_prices = {str(r.get("ticker", "")).upper(): float(r.get("price") or 0) for r in (fusion_rows or []) if r.get("price")}
+    today_dt = datetime.now(VN_TZ).date()
+
+    items: list[dict[str, Any]] = []
+    buy_wins = 0
+    buy_total = 0
+    avoid_wins = 0
+    avoid_total = 0
+
+    for h in history:
+        tk = str(h.get("ticker") or "").upper()
+        entry = float(h.get("entry_price") or 0)
+        cur = live_prices.get(tk) or 0.0
+        if cur <= 0:
+            b = load_company_bundle(tk, refresh_price=False)
+            if b:
+                cur = float(b.get("current_price") or 0)
+        if cur <= 0:
+            cur = entry
+        pnl_pct = round(((cur / entry) - 1.0) * 100.0, 2) if entry > 0 else 0.0
+        try:
+            days_held = max(0, (today_dt - datetime.strptime(str(h["signal_date"])[:10], "%Y-%m-%d").date()).days)
+        except Exception:
+            days_held = 0
+        tier = str(h.get("tier_code") or "")
+        is_buy = tier in ("DIAMOND", "ACCUMULATE")
+        is_avoid = tier == "AVOID"
+        if is_buy and days_held >= 1:
+            buy_total += 1
+            if pnl_pct >= 0:
+                buy_wins += 1
+        elif is_avoid and days_held >= 1:
+            avoid_total += 1
+            if pnl_pct <= 0:
+                avoid_wins += 1
+
+        items.append({
+            "signal_date": h["signal_date"],
+            "ticker": tk,
+            "tier_code": tier,
+            "triple_score": h.get("triple_score"),
+            "entry_price": entry,
+            "current_price": round(cur, 2),
+            "fair_value": h.get("fair_value"),
+            "pnl_pct": pnl_pct,
+            "days_held": days_held,
+            "wyckoff_stage": h.get("wyckoff_stage"),
+        })
+
+    return {
+        "total_signals": len(items),
+        "buy_win_rate_pct": round(buy_wins / buy_total * 100.0, 1) if buy_total > 0 else None,
+        "buy_evaluated": buy_total,
+        "avoid_accuracy_pct": round(avoid_wins / avoid_total * 100.0, 1) if avoid_total > 0 else None,
+        "avoid_evaluated": avoid_total,
+        "items": items[:40],
+    }
 
 
 def _build_pick_thesis(row: dict[str, Any], bucket: str) -> str:

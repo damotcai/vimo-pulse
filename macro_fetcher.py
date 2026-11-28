@@ -66,6 +66,7 @@ SOURCE_TTL = {
     "vn_valuation": 300,  # Live VN-Index P/E & 8 Sector Representative Bellwether Stocks
     "gold_vn": 180,       # Live SJC Bar, SJC Ring 9999 vs World Gold Converted Spread
     "vn_money_fx": 300,   # Live VN Interbank Rates (ON/1W/2W), SBV Policy/Deposit & 3-Tier FX
+    "vn_deriv_breadth": 120,  # Live VN30F1M Derivatives Basis & 400+ Stock HOSE Market Breadth
     "vcb": 310,           # Vietcombank XML explicitly asks <= 1 req per 5 min
     "sbv": 1800,          # Optional SBV portal (short timeout, skipped cleanly if unavailable)
     "worldbank": 86400,   # Annual VN vs US comparison
@@ -135,6 +136,8 @@ def _is_valid_source_data(key: str, data: Any) -> bool:
         if not isinstance(data, dict):
             return False
         return bool((data.get("interbank") or {}).get("available") or (data.get("fx_tiers") or {}).get("available"))
+    if key == "vn_deriv_breadth":
+        return isinstance(data, dict) and bool(data.get("available"))
     if key == "vcb":
         return isinstance(data, dict) and bool((data.get("usd") or {}).get("sell"))
     if key == "sbv":
@@ -3665,6 +3668,101 @@ def _latest_valid(series: list[dict[str, Any]], key: str) -> tuple[dict[str, Any
     return valid[-1], (valid[-2] if len(valid) >= 2 else None)
 
 
+def fetch_vn_derivatives_and_breadth() -> dict[str, Any]:
+    """Lấy trực tiếp Phái sinh VN30F1M (Basis vs VN30) và Độ rộng Toàn sàn HOSE (~400 mã) từ SSI iBoard."""
+    ssi_hdr = {
+        **HEADERS,
+        "Accept": "application/json",
+        "Origin": "https://iboard.ssi.com.vn",
+        "Referer": "https://iboard.ssi.com.vn/",
+    }
+    out: dict[str, Any] = {
+        "available": False,
+        "source": "SSI iBoard Live",
+        "vn30f1m": {"available": False},
+        "hose_breadth": {"available": False},
+    }
+
+    # 1. VN30F1M Daily OHLCV (60 days)
+    try:
+        now_ts = int(time.time())
+        from_ts = now_ts - 65 * 86400
+        r_fu = _HTTP.get(
+            f"https://iboard-api.ssi.com.vn/statistics/charts/history?resolution=1D&symbol=VN30F1M&from={from_ts}&to={now_ts}",
+            headers=ssi_hdr,
+            timeout=9,
+        )
+        if r_fu.status_code == 200:
+            d = (r_fu.json() or {}).get("data") or {}
+            ts_arr = d.get("t") or []
+            c_arr = d.get("c") or []
+            v_arr = d.get("v") or []
+            if ts_arr and c_arr:
+                series = []
+                for i in range(len(ts_arr)):
+                    dt_str = datetime.fromtimestamp(int(ts_arr[i]), VN_TZ).strftime("%Y-%m-%d")
+                    c_val = _safe_float(c_arr[i])
+                    if c_val is not None:
+                        series.append({
+                            "date": dt_str,
+                            "close": round(c_val, 1),
+                            "volume": int(float(v_arr[i])) if i < len(v_arr) and v_arr[i] is not None else 0,
+                        })
+                if series:
+                    prev_c = series[-2]["close"] if len(series) >= 2 else series[-1]["close"]
+                    chg = round(series[-1]["close"] - prev_c, 1)
+                    pct = round((chg / prev_c) * 100.0, 2) if prev_c else 0.0
+                    out["vn30f1m"] = {
+                        "available": True,
+                        "close": series[-1]["close"],
+                        "change": chg,
+                        "pct": pct,
+                        "volume": series[-1]["volume"],
+                        "date": series[-1]["date"],
+                        "series": series[-30:],
+                    }
+                    out["available"] = True
+    except Exception as exc:
+        logger.warning("VN30F1M fetch failed: %s", type(exc).__name__)
+
+    # 2. Full HOSE Market Breadth (Advancers / Decliners / Unchanged / Ceiling / Floor)
+    try:
+        r_hose = _HTTP.get("https://iboard-query.ssi.com.vn/stock/exchange/hose", headers=ssi_hdr, timeout=10)
+        if r_hose.status_code == 200:
+            rows = (r_hose.json() or {}).get("data") or []
+            stocks = [
+                x for x in rows
+                if isinstance(x, dict) and (
+                    x.get("stockType") == "s"
+                    or (len(str(x.get("stockSymbol") or "")) == 3 and str(x.get("stockSymbol") or "").isalpha())
+                )
+            ]
+            if stocks:
+                adv = sum(1 for x in stocks if (x.get("priceChange") or 0) > 0)
+                dec = sum(1 for x in stocks if (x.get("priceChange") or 0) < 0)
+                unc = len(stocks) - adv - dec
+                ceil_c = sum(1 for x in stocks if x.get("matchedPrice") and x.get("ceiling") and x["matchedPrice"] >= x["ceiling"])
+                flr_c = sum(1 for x in stocks if x.get("matchedPrice") and x.get("floor") and x["matchedPrice"] <= x["floor"])
+                adv_pct = round(adv / max(1, adv + dec) * 100.0, 1)
+                tone = "emerald" if adv_pct >= 60 else ("rose" if adv_pct <= 40 else "amber")
+                out["hose_breadth"] = {
+                    "available": True,
+                    "total": len(stocks),
+                    "advancers": adv,
+                    "decliners": dec,
+                    "unchanged": unc,
+                    "ceiling": ceil_c,
+                    "floor": flr_c,
+                    "adv_ratio_pct": adv_pct,
+                    "tone": tone,
+                }
+                out["available"] = True
+    except Exception as exc:
+        logger.warning("HOSE breadth fetch failed: %s", type(exc).__name__)
+
+    return out
+
+
 def build_dashboard(force: bool = False, mode: str = "smart", user_check: bool = False) -> dict[str, Any]:
     t0 = time.time()
     source_status: dict[str, dict[str, Any]] = {}
@@ -3712,6 +3810,7 @@ def build_dashboard(force: bool = False, mode: str = "smart", user_check: bool =
         f_val = ex.submit(run_src, "vn_valuation", fetch_vn_valuation_and_leaders)
         f_gold = ex.submit(run_src, "gold_vn", fetch_vn_gold_prices)
         f_vnmfx = ex.submit(run_src, "vn_money_fx", fetch_vn_money_and_fx_tiers)
+        f_deriv = ex.submit(run_src, "vn_deriv_breadth", fetch_vn_derivatives_and_breadth)
         f_vcb = ex.submit(run_src, "vcb", fetch_vietcombank_xml, True)
         f_sbv = ex.submit(run_src, "sbv", fetch_sbv_optional)
         f_wb = ex.submit(run_src, "worldbank", fetch_worldbank_comparison)
@@ -3738,6 +3837,7 @@ def build_dashboard(force: bool = False, mode: str = "smart", user_check: bool =
         vn_val = _safe_res(f_val, {}, 14.0, "vn_valuation")
         gold_vn = _safe_res(f_gold, {"available": False}, 10.0, "gold_vn")
         vn_money_fx = _safe_res(f_vnmfx, {"available": False, "interbank": {"available": False}, "fx_tiers": {"available": False}}, 12.0, "vn_money_fx")
+        vn_deriv_breadth = _safe_res(f_deriv, {"available": False, "vn30f1m": {"available": False}, "hose_breadth": {"available": False}}, 12.0, "vn_deriv_breadth")
         vcb = _safe_res(f_vcb, {}, 10.0, "vcb")
         sbv = _safe_res(f_sbv, {"available": False}, 4.5, "sbv")
         wb = _safe_res(f_wb, {}, 12.0, "worldbank")
@@ -3772,6 +3872,19 @@ def build_dashboard(force: bool = False, mode: str = "smart", user_check: bool =
             "ref_date": None,
         }
         source_status["sbv"] = {"ok": True, "fresh": True}
+
+    # Compute live VN30F1M Basis vs VN30 Spot
+    vn30_spot = ((vn_mkt.get("indices") or {}).get("VN30") or {}).get("close")
+    f1m = vn_deriv_breadth.get("vn30f1m") or {}
+    if f1m.get("available") and vn30_spot:
+        basis = round(float(f1m["close"]) - float(vn30_spot), 2)
+        basis_pct = round((basis / float(vn30_spot)) * 100.0, 2)
+        b_tone = "emerald" if basis >= 3.0 else ("rose" if basis <= -5.0 else "amber")
+        b_label = "Basis Dương · Kỳ vọng hồi" if basis >= 3.0 else ("Basis Âm sâu · Phòng vệ/Short" if basis <= -5.0 else "Basis Cân bằng")
+        vn_deriv_breadth = {
+            **vn_deriv_breadth,
+            "vn30f1m": {**f1m, "vn30_spot": round(float(vn30_spot), 2), "basis": basis, "basis_pct": basis_pct, "basis_tone": b_tone, "basis_label": b_label},
+        }
 
     # Prepend live Vietnam stock indices + VN-Index P/E + SJC Gold to top ticker strip!
     vn_tickers = []
@@ -3941,6 +4054,7 @@ def build_dashboard(force: bool = False, mode: str = "smart", user_check: bool =
         "vn_valuation": vn_val,
         "gold_vn": gold_vn,
         "vn_money_fx": vn_money_fx,
+        "vn_deriv_breadth": vn_deriv_breadth,
         "inflation": {
             "cpi": cpi_s[-120:],
             "core_cpi": core_cpi_s[-120:],
@@ -3974,6 +4088,19 @@ def build_dashboard(force: bool = False, mode: str = "smart", user_check: bool =
     }
     payload["strategy"] = compute_investment_strategy(payload)
     payload["briefing"] = generate_morning_briefing(payload)
+
+    # Record daily Macro Compass score into SQLite/Turso history (1 row per VN date)
+    try:
+        st_obj = payload.get("strategy") or {}
+        vni_c = ((vn_mkt.get("indices") or {}).get("VNINDEX") or {}).get("close")
+        macro_db.record_macro_score(
+            date_ymd=_now_vn().strftime("%Y-%m-%d"),
+            total_score=float(st_obj.get("total_score") or 50),
+            vni_close=float(vni_c) if vni_c else None,
+            stance=str((st_obj.get("stance") or {}).get("short") or ""),
+        )
+    except Exception as exc:
+        logger.debug("record_macro_score skipped: %s", exc)
 
     # Persist assembled snapshot into SQLite WAL DB (and legacy JSON fallback)
     macro_db.save_dashboard_snapshot(payload)

@@ -63,6 +63,31 @@ SCHEMA_STATEMENTS = [
         updated_at REAL NOT NULL
     )
     """,
+    """
+    CREATE TABLE IF NOT EXISTS macro_score_history (
+        date_ymd TEXT PRIMARY KEY,
+        total_score REAL NOT NULL,
+        ext_us_score REAL,
+        int_vn_score REAL,
+        vni_close REAL,
+        stance TEXT,
+        updated_at REAL NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS signal_history (
+        signal_date TEXT NOT NULL,
+        ticker TEXT NOT NULL,
+        tier_code TEXT NOT NULL,
+        triple_score REAL NOT NULL,
+        entry_price REAL NOT NULL,
+        fair_value REAL,
+        wyckoff_stage TEXT,
+        macro_score REAL,
+        updated_at REAL NOT NULL,
+        PRIMARY KEY (signal_date, ticker)
+    )
+    """,
 ]
 
 
@@ -274,12 +299,16 @@ class MacroDatabase:
                     ("SELECT source_key, payload_json, fetched_at, latest_date, record_count, data_hash FROM source_snapshots", []),
                     ("SELECT series_key, point_date, value_json, updated_at FROM series_points", []),
                     ("SELECT state_key, payload_json, updated_at FROM dashboard_state WHERE state_key = 'latest_dashboard'", []),
+                    ("SELECT date_ymd, total_score, ext_us_score, int_vn_score, vni_close, stance, updated_at FROM macro_score_history ORDER BY date_ymd DESC LIMIT 120", []),
+                    ("SELECT signal_date, ticker, tier_code, triple_score, entry_price, fair_value, wyckoff_stage, macro_score, updated_at FROM signal_history ORDER BY signal_date DESC LIMIT 200", []),
                 ],
                 timeout=20.0,
             )
             src_rows = res[0] if len(res) > 0 else []
             pt_rows = res[1] if len(res) > 1 else []
             dash_rows = res[2] if len(res) > 2 else []
+            mh_rows = res[3] if len(res) > 3 else []
+            sh_rows = res[4] if len(res) > 4 else []
 
             with self._lock:
                 with self._connect() as conn:
@@ -332,6 +361,36 @@ class MacroDatabase:
                                 updated_at = MAX(excluded.updated_at, dashboard_state.updated_at)
                             """,
                             (r["state_key"], r["payload_json"], float(r["updated_at"] or 0)),
+                        )
+                    if mh_rows:
+                        conn.executemany(
+                            """
+                            INSERT INTO macro_score_history (date_ymd, total_score, ext_us_score, int_vn_score, vni_close, stance, updated_at)
+                            VALUES (?, ?, ?, ?, ?, ?, ?)
+                            ON CONFLICT(date_ymd) DO UPDATE SET
+                                total_score = excluded.total_score,
+                                ext_us_score = COALESCE(excluded.ext_us_score, macro_score_history.ext_us_score),
+                                int_vn_score = COALESCE(excluded.int_vn_score, macro_score_history.int_vn_score),
+                                vni_close = COALESCE(excluded.vni_close, macro_score_history.vni_close),
+                                stance = COALESCE(excluded.stance, macro_score_history.stance),
+                                updated_at = MAX(excluded.updated_at, macro_score_history.updated_at)
+                            """,
+                            [
+                                (r["date_ymd"], float(r["total_score"]), r.get("ext_us_score"), r.get("int_vn_score"), r.get("vni_close"), r.get("stance"), float(r["updated_at"] or 0))
+                                for r in mh_rows
+                            ],
+                        )
+                    if sh_rows:
+                        conn.executemany(
+                            """
+                            INSERT INTO signal_history (signal_date, ticker, tier_code, triple_score, entry_price, fair_value, wyckoff_stage, macro_score, updated_at)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            ON CONFLICT(signal_date, ticker) DO NOTHING
+                            """,
+                            [
+                                (r["signal_date"], r["ticker"], r["tier_code"], float(r["triple_score"]), float(r["entry_price"]), r.get("fair_value"), r.get("wyckoff_stage"), r.get("macro_score"), float(r["updated_at"] or 0))
+                                for r in sh_rows
+                            ],
                         )
             logger.info(
                 "Turso Cloud bootstrap restored %d sources & %d time-series points into local SQLite L1.",
@@ -541,6 +600,118 @@ class MacroDatabase:
             except Exception as exc:
                 logger.warning("SQLite load_dashboard_snapshot error: %s", exc)
                 return None
+
+    def record_macro_score(
+        self,
+        date_ymd: str,
+        total_score: float,
+        ext_us_score: float | None = None,
+        int_vn_score: float | None = None,
+        vni_close: float | None = None,
+        stance: str = "",
+    ) -> None:
+        """Persist daily Macro Compass & External/Internal score snapshot (L1 SQLite + L2 Turso)."""
+        if not date_ymd:
+            return
+        now = time.time()
+        sql = """
+            INSERT INTO macro_score_history (date_ymd, total_score, ext_us_score, int_vn_score, vni_close, stance, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(date_ymd) DO UPDATE SET
+                total_score = excluded.total_score,
+                ext_us_score = COALESCE(excluded.ext_us_score, macro_score_history.ext_us_score),
+                int_vn_score = COALESCE(excluded.int_vn_score, macro_score_history.int_vn_score),
+                vni_close = COALESCE(excluded.vni_close, macro_score_history.vni_close),
+                stance = COALESCE(excluded.stance, macro_score_history.stance),
+                updated_at = excluded.updated_at
+        """
+        params = [date_ymd[:10], float(total_score), ext_us_score, int_vn_score, vni_close, stance, now]
+        with self._lock:
+            try:
+                with self._connect() as conn:
+                    conn.execute(sql, params)
+                if self.cloud.enabled:
+                    self.cloud.push_async([(sql, params)])
+            except Exception as exc:
+                logger.warning("SQLite record_macro_score error: %s", exc)
+
+    def load_macro_score_history(self, limit: int = 90) -> list[dict[str, Any]]:
+        with self._lock:
+            try:
+                with self._connect() as conn:
+                    rows = conn.execute(
+                        "SELECT date_ymd, total_score, ext_us_score, int_vn_score, vni_close, stance "
+                        "FROM macro_score_history ORDER BY date_ymd DESC LIMIT ?",
+                        (max(1, min(365, int(limit))),),
+                    ).fetchall()
+                    out = [dict(r) for r in reversed(rows)]
+                    return out
+            except Exception as exc:
+                logger.warning("SQLite load_macro_score_history error: %s", exc)
+                return []
+
+    def record_signal_snapshots(
+        self,
+        signal_date: str,
+        rows: list[dict[str, Any]],
+        macro_score: float | None = None,
+    ) -> int:
+        """Record daily DIAMOND / ACCUMULATE / AVOID conviction signals (immutable per date+ticker for honest backtesting)."""
+        if not signal_date or not rows:
+            return 0
+        now = time.time()
+        sql = """
+            INSERT INTO signal_history (signal_date, ticker, tier_code, triple_score, entry_price, fair_value, wyckoff_stage, macro_score, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(signal_date, ticker) DO NOTHING
+        """
+        batch: list[list[Any]] = []
+        for r in rows:
+            tier = r.get("tier_code")
+            px = float(r.get("price") or 0)
+            if tier not in ("DIAMOND", "ACCUMULATE", "AVOID") or px <= 0:
+                continue
+            batch.append([
+                signal_date[:10],
+                str(r["ticker"]).upper(),
+                tier,
+                round(float(r.get("triple_score") or 0), 1),
+                round(px, 2),
+                round(float(r.get("fair_value_macro") or 0), 2),
+                str(r.get("wyckoff_stage") or ""),
+                float(macro_score) if macro_score is not None else None,
+                now,
+            ])
+        if not batch:
+            return 0
+        with self._lock:
+            try:
+                inserted = 0
+                with self._connect() as conn:
+                    for item in batch:
+                        cur = conn.execute(sql, item)
+                        if cur.rowcount and cur.rowcount > 0:
+                            inserted += 1
+                if inserted > 0 and self.cloud.enabled:
+                    self.cloud.push_async([(sql, item) for item in batch])
+                return inserted
+            except Exception as exc:
+                logger.warning("SQLite record_signal_snapshots error: %s", exc)
+                return 0
+
+    def load_signal_history(self, limit: int = 120) -> list[dict[str, Any]]:
+        with self._lock:
+            try:
+                with self._connect() as conn:
+                    rows = conn.execute(
+                        "SELECT signal_date, ticker, tier_code, triple_score, entry_price, fair_value, wyckoff_stage, macro_score "
+                        "FROM signal_history ORDER BY signal_date DESC, triple_score DESC LIMIT ?",
+                        (max(1, min(500, int(limit))),),
+                    ).fetchall()
+                    return [dict(r) for r in rows]
+            except Exception as exc:
+                logger.warning("SQLite load_signal_history error: %s", exc)
+                return []
 
     def get_db_stats(self) -> dict[str, Any]:
         with self._lock:

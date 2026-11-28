@@ -6,6 +6,8 @@ Serves the Macro Morning Terminal UI and updates live macroeconomic data on ever
 from __future__ import annotations
 
 import argparse
+import gzip
+import hashlib
 import json
 import mimetypes
 import os
@@ -36,6 +38,7 @@ from fusion_engine import (
     PEER_PRESETS,
     build_morning_brief,
     build_peer_comparison,
+    build_signal_backtest_report,
     build_triple_fusion_matrix,
     build_vn30_wyckoff_scanner,
     evaluate_portfolio_positions,
@@ -259,17 +262,26 @@ class MacroHandler(BaseHTTPRequestHandler):
             raise InvalidJsonError("JSON body phải là một object.")
         return parsed
 
+    def _client_accepts_gzip(self) -> bool:
+        return "gzip" in (self.headers.get("Accept-Encoding") or "").lower()
+
     def _send_json(self, obj: dict, status: int = 200, extra_headers: dict[str, str] | None = None) -> None:
-        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        raw = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        use_gzip = self._client_accepts_gzip() and len(raw) >= 1024
+        body = gzip.compress(raw, compresslevel=6) if use_gzip else raw
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store, max-age=0")
+        if use_gzip:
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding, Origin")
         self._send_security_headers()
         cors_origin = self._allowed_cors_origin()
         if cors_origin:
             self.send_header("Access-Control-Allow-Origin", cors_origin)
-            self.send_header("Vary", "Origin")
+            if not use_gzip:
+                self.send_header("Vary", "Origin")
         if extra_headers:
             for k, v in extra_headers.items():
                 self.send_header(k, v)
@@ -280,7 +292,7 @@ class MacroHandler(BaseHTTPRequestHandler):
         logger.exception("Unhandled error in %s: %s", context, exc)
         self._send_json({"error": "Lỗi xử lý máy chủ tạm thời. Vui lòng thử lại sau."}, status=500)
 
-    def _send_file(self, file_path: Path, download_name: str = "", override_mime: str = "") -> None:
+    def _send_file(self, file_path: Path, download_name: str = "", override_mime: str = "", immutable: bool = False) -> None:
         if not file_path.exists() or not file_path.is_file():
             self.send_error(404, "Not Found")
             return
@@ -298,11 +310,30 @@ class MacroHandler(BaseHTTPRequestHandler):
             elif not mime:
                 mime = "application/octet-stream"
 
-        data = file_path.read_bytes()
+        raw = file_path.read_bytes()
+        etag = f'W/"{hashlib.md5(raw).hexdigest()[:16]}"'
+        if not download_name and self.headers.get("If-None-Match") == etag:
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self._send_security_headers()
+            self.end_headers()
+            return
+
+        is_compressible = file_path.suffix.lower() in (".html", ".js", ".css", ".json", ".svg")
+        use_gzip = (not download_name) and is_compressible and self._client_accepts_gzip() and len(raw) >= 1024
+        data = gzip.compress(raw, compresslevel=6) if use_gzip else raw
+
         self.send_response(200)
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "no-cache")
+        self.send_header("ETag", etag)
+        self.send_header(
+            "Cache-Control",
+            "public, max-age=31536000, immutable" if immutable else "no-cache",
+        )
+        if use_gzip:
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
         self._send_security_headers()
         if download_name:
             safe_name = "".join(ch for ch in download_name if ch.isalnum() or ch in "._-")
@@ -559,6 +590,16 @@ class MacroHandler(BaseHTTPRequestHandler):
                 self._send_internal_error("GET /api/briefing/morning", exc)
             return
 
+        if path == "/api/history/signals":
+            try:
+                self._send_json({
+                    "macro_history": macro_db.load_macro_score_history(limit=90),
+                    "signal_backtest": build_signal_backtest_report(),
+                })
+            except Exception as exc:
+                self._send_internal_error("GET /api/history/signals", exc)
+            return
+
         if path == "/manifest.json":
             self._send_file(STATIC_DIR / "manifest.json", override_mime="application/manifest+json; charset=utf-8")
             return
@@ -575,7 +616,7 @@ class MacroHandler(BaseHTTPRequestHandler):
             rel = path[len("/static/"):].lstrip("/")
             candidate = (STATIC_DIR / rel).resolve()
             if candidate.is_relative_to(STATIC_ROOT_RESOLVED):
-                self._send_file(candidate)
+                self._send_file(candidate, immutable=bool(qs.get("v")))
                 return
 
         if path == "/favicon.ico":
