@@ -19,6 +19,7 @@ from bctc_macro_engine import (
     list_cached_companies,
     load_company_bundle,
 )
+from db_store import macro_db
 from security_utils import get_logger, validate_ticker
 
 logger = get_logger("wyckoff_engine")
@@ -712,19 +713,37 @@ def analyze_symbol_wyckoff(symbol: str, dashboard: dict[str, Any] | None) -> dic
     flow = vn_mkt.get("flow") or {}
     vni_series = (indices.get("VNINDEX") or {}).get("series") or []
 
-    # 1. Vietnam Index?
+    # 1. Vietnam Index? (Always check dashboard -> SQLite/Turso DB -> direct live fetch; never fall through to stock API!)
     if sym in ("VNINDEX", "VN30", "HNX", "UPCOM"):
         idx = indices.get(sym)
-        if idx and idx.get("series"):
+        series = (idx or {}).get("series") or []
+        idx_name = (idx or {}).get("name", sym)
+        if len(series) < 40:
+            db_pts = macro_db.load_series_points(f"vnidx:{sym}")
+            if len(db_pts) >= 40:
+                series = db_pts
+        if len(series) < 40:
+            try:
+                from macro_fetcher import fetch_vn_market_indices
+                live_vn = fetch_vn_market_indices() or {}
+                live_idx = (live_vn.get("indices") or {}).get(sym) or {}
+                if live_idx.get("series"):
+                    series = live_idx["series"]
+                    idx_name = live_idx.get("name", idx_name)
+                    flow = live_vn.get("flow") or flow
+            except Exception as exc:
+                logger.warning("Direct index fetch fallback for %s failed: %s", sym, exc)
+        if len(series) >= 40:
             return analyze_wyckoff(
-                idx["series"],
+                series,
                 symbol=sym,
-                name=idx.get("name", sym),
+                name=idx_name,
                 macro_ctx=macro_ctx,
                 vni_raw_bars=None,
                 flow=flow if sym in ("VNINDEX", "VN30") else None,
                 is_index=True,
             )
+        raise ValueError(f"Đang đồng bộ dữ liệu lịch sử chỉ số {sym}, vui lòng thử lại sau vài giây.")
 
     # 2. Cached BCTC bundle?
     bundle = load_company_bundle(sym)
