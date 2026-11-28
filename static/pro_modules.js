@@ -118,22 +118,50 @@
     });
   }
 
-  async function apiGet(url) {
-    const r = await fetch(url, { cache: "no-store" });
-    const d = await r.json();
-    if (!r.ok || d.error) throw new Error(d.error || `HTTP ${r.status}`);
-    return d;
+  async function _parseJsonSafe(r) {
+    const text = await r.text();
+    if (!text || !text.trim()) {
+      throw new Error(`Máy chủ đang khởi tạo dữ liệu (HTTP ${r.status || 502}), đang tự thử lại...`);
+    }
+    try {
+      return JSON.parse(text);
+    } catch (_) {
+      throw new Error(`Phản hồi tạm gián đoạn (HTTP ${r.status || 502}), vui lòng thử lại sau vài giây.`);
+    }
   }
 
-  async function apiPost(url, payload) {
-    const r = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload || {}),
-    });
-    const d = await r.json();
-    if (!r.ok || d.error) throw new Error(d.error || `HTTP ${r.status}`);
-    return d;
+  async function apiGet(url, retries = 1) {
+    try {
+      const r = await fetch(url, { cache: "no-store" });
+      const d = await _parseJsonSafe(r);
+      if (!r.ok || d.error) throw new Error(d.error || `HTTP ${r.status}`);
+      return d;
+    } catch (err) {
+      if (retries > 0) {
+        await new Promise((res) => setTimeout(res, 2500));
+        return apiGet(url, retries - 1);
+      }
+      throw err;
+    }
+  }
+
+  async function apiPost(url, payload, retries = 1) {
+    try {
+      const r = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload || {}),
+      });
+      const d = await _parseJsonSafe(r);
+      if (!r.ok || d.error) throw new Error(d.error || `HTTP ${r.status}`);
+      return d;
+    } catch (err) {
+      if (retries > 0 && !String(err.message || "").includes("HTTP 4")) {
+        await new Promise((res) => setTimeout(res, 2000));
+        return apiPost(url, payload, retries - 1);
+      }
+      throw err;
+    }
   }
 
   function setStatus(elId, msg, isErr = false) {
