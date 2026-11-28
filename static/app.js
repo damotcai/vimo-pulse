@@ -2969,8 +2969,9 @@
       ? `<span class="src-pill" style="border-color:rgba(245,158,11,0.5);color:#f59e0b" title="Nguồn tạm gián đoạn: ${esc(degraded.join(", "))}">⚠ Fallback (${degraded.length})</span>`
       : "";
     const dbStats = data.meta?.db_stats;
+    const isCloud = !!(dbStats?.cloud_sync?.enabled && dbStats?.cloud_sync?.connected);
     const dbHtml = dbStats && dbStats.total_series_points
-      ? `<span class="src-pill" style="border-color:rgba(16,185,129,0.45);color:#34d399" title="SQLite WAL Database (${dbStats.size_kb || 0} KB · ${dbStats.sources_count || 0} nguồn)">DB ${Number(dbStats.total_series_points).toLocaleString("vi-VN")} điểm</span>`
+      ? `<span class="src-pill" style="border-color:rgba(16,185,129,0.45);color:#34d399" title="${esc(dbStats.engine || "SQLite WAL")} (${dbStats.size_kb || 0} KB · ${dbStats.sources_count || 0} nguồn)">${isCloud ? "☁ Turso · " : "DB "}${Number(dbStats.total_series_points).toLocaleString("vi-VN")} điểm</span>`
       : "";
     el.innerHTML = dbHtml + okHtml + degHtml;
   }
