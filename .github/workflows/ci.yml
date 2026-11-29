@@ -30,7 +30,7 @@ jobs:
 
       - name: Phase 1 & 2 — Python & JavaScript Syntax Checks
         run: |
-          python -m py_compile server.py macro_fetcher.py bctc_macro_engine.py wyckoff_engine.py fusion_engine.py security_utils.py db_store.py event_risk_engine.py cio_diagnosis.py
+          python -m py_compile server.py macro_fetcher.py bctc_macro_engine.py wyckoff_engine.py fusion_engine.py security_utils.py db_store.py event_risk_engine.py cio_diagnosis.py geopolitics_engine.py
           for f in static/*.js; do
             node --check "$f"
           done
