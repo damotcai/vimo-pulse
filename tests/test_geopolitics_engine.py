@@ -47,6 +47,23 @@ class TestGeopoliticsEngine(unittest.TestCase):
         self.assertTrue(macro_fetcher._is_valid_source_data("geopolitics", res))
         self.assertFalse(macro_fetcher._is_valid_source_data("geopolitics", {"available": False}))
 
+    def test_high_oil_but_sharp_cooling_avoids_false_red_shock(self) -> None:
+        quotes = {
+            "brent": {"price": 90.84, "pct_1d": -1.2, "pct_20d": -20.93},
+            "wti": {"price": 86.20, "pct_1d": -1.1, "pct_20d": -19.5},
+            "gold": {"price": 3668.5, "pct_1d": -0.5, "pct_20d": -9.0},
+            "dxy": {"price": 104.01, "pct_1d": 0.2, "pct_20d": 1.93},
+            "copper": {"price": 4.40, "pct_1d": 0.1, "pct_20d": -14.9},
+            "ita": {"price": 150.0, "pct_1d": -0.3, "pct_20d": -1.5},
+            "xle": {"price": 90.0, "pct_1d": -0.6, "pct_20d": -10.25},
+        }
+        res = compute_geopolitics_assessment(quotes)
+        codes = {s["code"] for s in res["signals"]}
+        self.assertIn("OIL_COOLING_HIGH", codes)
+        self.assertNotIn("OIL_SHOCK", codes)
+        self.assertGreaterEqual(res["score"], 50.0)
+        self.assertEqual(res["severity"], "ELEVATED")
+
 
 if __name__ == "__main__":
     unittest.main()
