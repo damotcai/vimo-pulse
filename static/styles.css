@@ -2422,10 +2422,73 @@ body.modal-open { overflow: hidden; }
   animation: skelShimmer 1.4s ease-in-out infinite;
 }
 
+/* FOMC & Rate-Hike Event Shock Guard Banner (v15) */
+.fomc-guard-card {
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.fomc-guard-card.tone-rose { border-color: rgba(244, 63, 94, 0.55); box-shadow: 0 0 0 1px rgba(244, 63, 94, 0.15) inset; }
+.fomc-guard-card.tone-amber { border-color: rgba(245, 158, 11, 0.5); }
+.fomc-guard-card.tone-emerald { border-color: rgba(16, 185, 129, 0.45); }
+.fomc-guard-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.fomc-guard-title { margin: 2px 0 3px; font-size: 15px; font-weight: 800; }
+.fomc-guard-sub { font-size: 12px; color: var(--text-muted); }
+.fomc-guard-badges { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.fomc-pill {
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+.fomc-priced-note {
+  font-size: 12px;
+  line-height: 1.5;
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--text);
+}
+.fomc-scenarios-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 2px;
+}
+.fomc-sc-box {
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 10px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.fomc-sc-box.tone-rose { border-top: 2px solid rgba(244, 63, 94, 0.7); }
+.fomc-sc-box.tone-amber { border-top: 2px solid rgba(245, 158, 11, 0.7); }
+.fomc-sc-box.tone-emerald { border-top: 2px solid rgba(16, 185, 129, 0.7); }
+.fomc-sc-head { font-size: 12px; font-weight: 800; }
+.fomc-sc-eq { font-size: 11.5px; color: var(--text-muted); }
+.fomc-sc-act { font-size: 11.6px; line-height: 1.45; color: var(--text); }
+
 @media (max-width: 1020px) {
   .pf-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pf-form-grid button { grid-column: 1 / -1; }
-  .pro-alert-grid, .tg-form-grid, .brief-doc-grid, .cio-diag-grid, .cio-picks-grid, .vn-deriv-strip, .cio-hist-grid { grid-template-columns: 1fr; }
+  .pro-alert-grid, .tg-form-grid, .brief-doc-grid, .cio-diag-grid, .cio-picks-grid, .vn-deriv-strip, .cio-hist-grid, .fomc-scenarios-grid { grid-template-columns: 1fr; }
   .vn-ib-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .vn-fxtier-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

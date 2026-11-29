@@ -444,6 +444,7 @@
   function renderStrategyCockpit(data) {
     const st = data.strategy;
     if (!st) return;
+    window.EventGuardModule?.render(data);
     const t = getThemeTokens();
 
     const stanceEl = $("#strategy-stance-badge");
