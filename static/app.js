@@ -25,6 +25,7 @@
   }
 
   const TAB_TITLES = {
+    mindmap: "Bản đồ Tư duy Đầu tư",
     strategy: "Chiến lược & VN-Index",
     fusion: "Hội tụ 3-in-1 & Danh mục",
     bctc: "BCTC × Vĩ mô Pro",
@@ -40,7 +41,7 @@
     data: null,
     theme: localStorage.getItem("vimo_theme") || "dark",
     sidebarCollapsed: localStorage.getItem("vimo_sidebar") === "1",
-    activeTab: "strategy", // strategy | macro | rates | fx | news | all
+    activeTab: "mindmap", // mindmap | strategy | macro | rates | fx | news | bctc | wyckoff | fusion | all
     riskProfile: localStorage.getItem("vimo_risk") || "balanced", // safe | balanced | aggressive
     rebal: loadStoredRebal(),
     watchlist: loadStoredWatchlist(),
@@ -267,6 +268,7 @@
     }
     window.ProModules?.onShowTab(tab);
   }
+  window.VimoSwitchTab = switchTab;
 
   // =========================================================================
   // 1. Ticker Strip
@@ -3018,6 +3020,7 @@
       pmi_live: "ISM / S&P PMI",
       calendar: "US 3★ Live (TV+FXS)",
       news: "VN Policy RSS",
+      geopolitics: "Địa chính trị · Petrodollar",
     };
     const okHtml = Object.entries(srcs)
       .filter(([, st]) => st && st.ok)
@@ -3041,6 +3044,9 @@
     const tab = state.activeTab;
     const isAll = tab === "all";
 
+    if (isAll || tab === "mindmap") {
+      window.MindmapModule?.render(state.data);
+    }
     if (isAll || tab === "strategy") {
       renderStrategyCockpit(state.data);
       renderVnMarket(state.data);
@@ -3260,7 +3266,7 @@
     // Keyboard shortcuts 1..8 & 0 (when not typing in search input)
     window.addEventListener("keydown", (e) => {
       if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT")) return;
-      const map = { "1": "strategy", "2": "macro", "3": "rates", "4": "fx", "5": "news", "6": "bctc", "7": "wyckoff", "8": "fusion", "0": "all" };
+      const map = { "m": "mindmap", "M": "mindmap", "1": "strategy", "2": "macro", "3": "rates", "4": "fx", "5": "news", "6": "bctc", "7": "wyckoff", "8": "fusion", "0": "all" };
       if (map[e.key]) switchTab(map[e.key]);
     });
 
