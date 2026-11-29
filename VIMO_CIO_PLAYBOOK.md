@@ -10,8 +10,9 @@
    - Quét trực tuyến 7 chỉ báo toàn cầu: Dầu Brent (`BZ=F`), WTI (`CL=F`), Vàng (`GC=F`), DXY (`DX-Y.NYB`), Đồng (`HG=F`), ETF Quốc phòng (`ITA`) và Năng lượng (`XLE`).
    - **Nguyên tắc 2 lớp Mức × Đà (`Level × Momentum` — từ v17)**: Phân biệt rõ *Dầu cao + Đang tăng sốc* (`🔴 XẤU`) với *Dầu còn cao nhưng Đang hạ nhiệt sâu ≥ 8% trong 20 phiên* (`🟠 CẢNH BÁO / HẠ NHIỆT`) để không báo xấu oan.
    - Ánh xạ trực tiếp sang ngành hưởng lợi (`GAS, PVS, PVD, HAH, PVT, Vàng SJC, SAB`) và nhóm chịu áp lực (`VJC`, nhóm nhạy lãi suất).
-3. **Nội tại Việt Nam (`macro_fetcher.py`)**:
+3. **Nội tại Việt Nam & Cầu truyền dẫn 3 nấc Lãi suất (`macro_fetcher.py`, `vn_rates_sector_engine.py`)**:
    - Tỷ giá USD/VND 3 tầng (VCB vs Tự do vs Trần NHNN), Lãi suất liên ngân hàng (ON/1W), Vàng SJC vs Thế giới, PMI sản xuất VN.
+   - **Cầu truyền dẫn 3 nấc Lãi suất VN**: (1) Biểu tiết kiệm niêm yết tại quầy 28 NHTM (Big4 vs TMCP) → (2) Huy động thực tế/Online (`+0.6%`) → (3) Lãi suất cho vay thả nổi BĐS (`+3.8% NIM`) đối chiếu trực tiếp với lịch sử ngành `VNREAL` (BĐS), `VNFIN` (Bank/CK), `VNMAT` (Thép/VLXD), `VNCONS` (Tiêu dùng). Ngưỡng sinh tử BĐS: `<9%` Dễ thở · `9–10.5%` Siết dòng tiền · `>11%` Báo động đỏ.
 4. **Sức khỏe VN-Index & Bẫy Kéo trụ (`cio_diagnosis.py`)**:
    - Đối chiếu Độ rộng HOSE (Mã Tăng vs Giảm), Phái sinh VN30F1M Basis, Dòng tiền Khối ngoại để phát hiện sớm "Xanh vỏ Đỏ lòng".
 5. **Bản đồ Tư duy 3 Tầng & 3 Việc Cần Làm Hôm Nay (`static/mindmap_module.js`)**:

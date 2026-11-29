@@ -30,6 +30,7 @@ import requests
 from db_store import macro_db
 from event_risk_engine import compute_event_shock_guard
 from geopolitics_engine import fetch_geopolitics_and_petrodollar
+from vn_rates_sector_engine import fetch_vn_bank_rates_and_sectors
 from security_utils import atomic_write_json, build_pooled_session, get_logger
 
 logger = get_logger("macro_fetcher")
@@ -76,6 +77,7 @@ SOURCE_TTL = {
     "calendar": 45,       # Live US 3-Star Economic Calendar (TradingView + FXStreet real-time)
     "news": 300,          # Vietnam macro & SBV policy RSS feeds
     "geopolitics": 300,   # Live Geopolitics, War Risk & Petrodollar Stress (Brent/WTI/Gold/DXY/ITA/XLE)
+    "vn_bank_sector_rates": 900,  # Commercial Bank Deposit Rates (CafeF) & Rate vs Sector Histories (VNDirect)
 }
 
 SLOW_MONTHLY_SOURCES = {"bls", "bea", "worldbank", "pmi_live"}
@@ -154,6 +156,8 @@ def _is_valid_source_data(key: str, data: Any) -> bool:
     if key == "news":
         return isinstance(data, list) and len(data) > 0
     if key == "geopolitics":
+        return isinstance(data, dict) and bool(data.get("available"))
+    if key == "vn_bank_sector_rates":
         return isinstance(data, dict) and bool(data.get("available"))
     return bool(data)
 
@@ -3945,6 +3949,14 @@ def build_dashboard(force: bool = False, mode: str = "smart", user_check: bool =
     cur_tlow = ny_latest.get("target_low") or 3.75
     cur_thigh = ny_latest.get("target_high") or 4.00
     fedwatch = run_src("fedwatch", lambda: fetch_fedwatch_futures(cur_effr, cur_tlow, cur_thigh)) or {}
+    ib_obj = (vn_money_fx.get("interbank") or {})
+    vn_bank_sector_rates = run_src(
+        "vn_bank_sector_rates",
+        lambda: fetch_vn_bank_rates_and_sectors(
+            ib_obj.get("series") or [],
+            ib_obj.get("deposit_series") or [],
+        ),
+    ) or {"available": False}
 
     cpi_s = bls.get("cpi") or []
     core_cpi_s = bls.get("core_cpi") or []
@@ -4106,6 +4118,7 @@ def build_dashboard(force: bool = False, mode: str = "smart", user_check: bool =
         "calendar": cal,
         "news": news,
         "geopolitics": geo,
+        "vn_bank_sector_rates": vn_bank_sector_rates,
     }
     payload["strategy"] = compute_investment_strategy(payload)
     payload["briefing"] = generate_morning_briefing(payload)
