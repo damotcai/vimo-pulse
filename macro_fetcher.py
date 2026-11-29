@@ -29,6 +29,7 @@ import requests
 
 from db_store import macro_db
 from event_risk_engine import compute_event_shock_guard
+from geopolitics_engine import fetch_geopolitics_and_petrodollar
 from security_utils import atomic_write_json, build_pooled_session, get_logger
 
 logger = get_logger("macro_fetcher")
@@ -74,6 +75,7 @@ SOURCE_TTL = {
     "pmi_live": 7200,     # Monthly PMI & VN CPI baseline + live RSS/S&P Global updates
     "calendar": 45,       # Live US 3-Star Economic Calendar (TradingView + FXStreet real-time)
     "news": 300,          # Vietnam macro & SBV policy RSS feeds
+    "geopolitics": 300,   # Live Geopolitics, War Risk & Petrodollar Stress (Brent/WTI/Gold/DXY/ITA/XLE)
 }
 
 SLOW_MONTHLY_SOURCES = {"bls", "bea", "worldbank", "pmi_live"}
@@ -151,6 +153,8 @@ def _is_valid_source_data(key: str, data: Any) -> bool:
         return isinstance(data, dict) and isinstance(data.get("events"), list)
     if key == "news":
         return isinstance(data, list) and len(data) > 0
+    if key == "geopolitics":
+        return isinstance(data, dict) and bool(data.get("available"))
     return bool(data)
 
 
@@ -3831,6 +3835,7 @@ def build_dashboard(force: bool = False, mode: str = "smart", user_check: bool =
         f_pmi = ex.submit(run_src, "pmi_live", fetch_pmi_and_vn_macro)
         f_cal = ex.submit(run_src, "calendar", fetch_economic_calendar, False)
         f_news = ex.submit(run_src, "news", fetch_vietnam_policy_news)
+        f_geo = ex.submit(run_src, "geopolitics", fetch_geopolitics_and_petrodollar)
 
         def _safe_res(fut, default, timeout=14.0, label=""):
             try:
@@ -3858,6 +3863,7 @@ def build_dashboard(force: bool = False, mode: str = "smart", user_check: bool =
         pmi = _safe_res(f_pmi, {}, 10.0, "pmi_live")
         cal = _safe_res(f_cal, {"events": []}, 12.0, "calendar")
         news = _safe_res(f_news, [], 12.0, "news")
+        geo = _safe_res(f_geo, {"available": False}, 10.0, "geopolitics")
 
     # Sync live VCB USD sell into fx_tiers latest & auto-fill SBV card from WiData if sbv.gov.vn timed out!
     ft_latest = ((vn_money_fx.get("fx_tiers") or {}).get("latest") or {})
@@ -4099,6 +4105,7 @@ def build_dashboard(force: bool = False, mode: str = "smart", user_check: bool =
         "yearly": yearly_comparisons,
         "calendar": cal,
         "news": news,
+        "geopolitics": geo,
     }
     payload["strategy"] = compute_investment_strategy(payload)
     payload["briefing"] = generate_morning_briefing(payload)
