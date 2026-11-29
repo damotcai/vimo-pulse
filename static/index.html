@@ -15,14 +15,15 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
-  <link rel="stylesheet" href="/static/styles.css?v=17" />
+  <link rel="stylesheet" href="/static/styles.css?v=18" />
   <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js" defer></script>
-  <script src="/static/bctc_module.js?v=17" defer></script>
-  <script src="/static/wyckoff_module.js?v=17" defer></script>
-  <script src="/static/pro_modules.js?v=17" defer></script>
-  <script src="/static/event_guard_module.js?v=17" defer></script>
-  <script src="/static/mindmap_module.js?v=17" defer></script>
-  <script src="/static/app.js?v=17" defer></script>
+  <script src="/static/bctc_module.js?v=18" defer></script>
+  <script src="/static/wyckoff_module.js?v=18" defer></script>
+  <script src="/static/pro_modules.js?v=18" defer></script>
+  <script src="/static/event_guard_module.js?v=18" defer></script>
+  <script src="/static/vn_rates_sector_module.js?v=18" defer></script>
+  <script src="/static/mindmap_module.js?v=18" defer></script>
+  <script src="/static/app.js?v=18" defer></script>
 </head>
 <body>
   <div class="app-shell" id="app-shell">
@@ -889,6 +890,9 @@
               <div class="panel-footnote">Nguồn: Ngân hàng Nhà nước Việt Nam (NHNN) tổng hợp qua WiData / WiChart · Đơn vị: %/năm</div>
             </div>
           </section>
+
+          <!-- v18: COMMERCIAL BANK DEPOSIT RATES & RATE VS REAL ESTATE / SECTORS -->
+          <div id="vn-rates-sector-mount"></div>
         </div>
 
         <!-- =====================================================================

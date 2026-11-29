@@ -3021,6 +3021,7 @@
       calendar: "US 3★ Live (TV+FXS)",
       news: "VN Policy RSS",
       geopolitics: "Địa chính trị · Petrodollar",
+      vn_bank_sector_rates: "LS NHTM · BĐS/Ngành",
     };
     const okHtml = Object.entries(srcs)
       .filter(([, st]) => st && st.ok)
@@ -3065,6 +3066,7 @@
       renderFedWatch();
       renderYieldCurve();
       renderVnInterbank();
+      window.VnRatesSectorModule?.render(state.data);
     }
     if (isAll || tab === "fx") {
       renderVnFxTiers();
