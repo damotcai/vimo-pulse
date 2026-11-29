@@ -188,21 +188,27 @@
       const ita20 = m.ita_20d;
       const xle20 = m.xle_20d;
 
-      // Oil / War shock
-      const oilTone = (brentP >= 88 || (brent20 !== null && brent20 !== undefined && brent20 >= 10))
-        ? "rose"
-        : (brentP && brentP <= 74 ? "emerald" : "amber");
+      // Oil / War shock — 2-Layer Logic: Absolute Level x 20-Session Momentum (v17)
+      const isCoolingHigh = brentP >= 85 && brent20 !== null && brent20 !== undefined && brent20 <= -8;
+      const isOilShock = (!isCoolingHigh && brentP >= 90) || (brent20 !== null && brent20 !== undefined && brent20 >= 12);
+      const oilTone = isOilShock ? "rose" : isCoolingHigh ? "amber" : (brentP && brentP <= 74 ? "emerald" : "amber");
       b2Children.push({
         id: "b2_oil",
         tone: oilTone,
-        title: "Giá Dầu Brent & Rủi ro Xung đột Năng lượng",
+        title: isCoolingHigh
+          ? "Giá Dầu Brent (Mức cao nhưng ĐANG HẠ NHIỆT)"
+          : "Giá Dầu Brent & Rủi ro Xung đột Năng lượng",
         metric: brentP ? `$${num(brentP, 2)}/thùng (${signed(brent20, 1, "%")} / 20 phiên)` : "Đang cập nhật",
-        why: oilTone === "rose"
+        why: isCoolingHigh
+          ? "Giá dầu vẫn trên $85 nhưng đã giảm sâu trong 20 phiên gần nhất — dấu hiệu rủi ro sốc nguồn cung đang dịu lại, tránh nhầm lẫn với cú sốc tăng mới."
+          : oilTone === "rose"
           ? "Giá dầu leo thang mạnh phản ánh rủi ro gián đoạn nguồn cung / căng thẳng Trung Đông, kéo lạm phát quay lại."
           : oilTone === "emerald"
           ? "Giá dầu hạ nhiệt dưới $75/thùng — giảm áp lực lạm phát chi phí đẩy và hỗ trợ biên lợi nhuận doanh nghiệp."
           : "Giá dầu đang dao động vùng trung tính $75–$88/thùng, chưa gây cú sốc lạm phát.",
-        impact: oilTone === "rose"
+        impact: isCoolingHigh
+          ? "Áp lực chi phí nhiên liệu đang hạ dần: nhóm Hàng không/Vận tải đỡ căng hơn, nhưng nhóm Dầu khí (GAS, PVS, PVD) có thể rung lắc ngắn hạn theo đà điều chỉnh của dầu."
+          : oilTone === "rose"
           ? "Hưởng lợi trực tiếp: Dầu khí (GAS, PVS, PVD) & Vận tải biển (HAH, PVT). Chịu thiệt: Hàng không (VJC) và nhóm nhạy cảm lãi suất."
           : "Mặt bằng dầu êm dịu giúp Fed dễ thở hơn và giảm chi phí nhiên liệu cho vận tải, sản xuất tại Việt Nam.",
         actions: [{ label: "Xem Tỷ giá & Hàng hóa ↗", tab: "fx" }],
@@ -546,11 +552,40 @@
       rootAdvice = "Vĩ mô và dòng tiền đang ủng hộ xu hướng tăng. Bấm vào nhánh Hành động để chọn cổ phiếu hội tụ điểm cao.";
     }
 
+    // Build 3-item Daily Action Checklist ("3 Việc Cần Làm Hôm Nay" — v17)
+    const eqAlloc = (alloc.find((a) => /cổ phiếu/i.test(a.name || "")) || {}).weight;
+    const cashAlloc = (alloc.find((a) => /tiền mặt/i.test(a.name || "")) || {}).weight;
+    const capPct = eg.has_upcoming_event && eg.max_equity_cap_pct !== undefined ? eg.max_equity_cap_pct : eqAlloc;
+    const item1 = capPct !== null && capPct !== undefined
+      ? (capPct <= 30
+        ? `Siết tỷ trọng cổ phiếu tối đa ≤ ${capPct}% (tiền mặt ~${cashAlloc ?? (100 - capPct)}%), tuyệt đối không dùng margin và không bình quân giá xuống.`
+        : capPct >= 60
+        ? `Duy trì tỷ trọng cổ phiếu quanh ${capPct}%, giải ngân từng phần khi thị trường rung lắc về hỗ trợ.`
+        : `Giữ danh mục cân bằng quanh ${capPct}% cổ phiếu / ${cashAlloc ?? 40}% tiền mặt & phòng vệ, hạn chế mua đuổi phiên xanh.`)
+      : "Giữ kỷ luật quản trị vốn, tránh dùng đòn bẩy cao khi vĩ mô còn nhiều biến số.";
+
+    const item2 = eg.has_upcoming_event
+      ? `Kỷ luật trước FOMC ${eg.event_date_vn || ""} (còn ${eg.days_until ?? "?"} ngày): không mở vị thế lớn mới trước giờ công bố lãi suất Fed; theo dõi sát tỷ giá USD/VND & khối ngoại.`
+      : (geo.available && geo.severity === "HIGH"
+        ? `Cảnh giác địa chính trị (${geo.score}/100): theo dõi giá dầu Brent & tỷ giá; giữ tỷ trọng Vàng/Tiền mặt làm lớp đệm.`
+        : `Theo dõi sát Độ rộng HOSE (tránh bẫy Xanh vỏ Đỏ lòng) và diễn biến tỷ giá 3 tầng để xác nhận dòng tiền thật.`);
+
+    const coreList = (diag && diag.conviction_buckets && diag.conviction_buckets.core_buy || []).map((x) => x.ticker);
+    const avoidList = (diag && diag.conviction_buckets && diag.conviction_buckets.avoid_distortion || []).map((x) => x.ticker);
+    const item3 = coreList.length
+      ? `Ưu tiên nắm giữ/canh mua nhóm Lõi (${coreList.join(", ")}); ${avoidList.length ? `tránh mua đuổi hoặc hạ tỷ trọng nhóm rủi ro (${avoidList.join(", ")})` : "chỉ chọn mã có BCTC tốt + Wyckoff tích lũy"}.`
+      : `Ưu tiên cổ phiếu nền tảng BCTC vững & cổ tức tiền mặt (SAB, CTG, VNM); tránh chạy theo nhóm kéo trụ gây méo chỉ số (VIC, VJC).`;
+
     return {
       root: {
         tone: rootTone,
         verdict: rootVerdict,
         advice: rootAdvice,
+        checklist: [
+          { tag: "1. TỶ TRỌNG", text: item1 },
+          { tag: "2. SỰ KIỆN", text: item2 },
+          { tag: "3. CHỌN MÃ", text: item3 },
+        ],
         score: totalScore,
         stanceShort: (st.stance && st.stance.label) || "Đang phân tích",
         equityCap: eg.has_upcoming_event ? eg.max_equity_cap_pct : null,
@@ -696,6 +731,17 @@
         </div>
         <h2 class="mm-root-verdict">${esc(r.verdict)}</h2>
         <p class="mm-root-advice">${esc(r.advice)}</p>
+        <div class="mm-checklist">
+          <div class="mm-checklist-head">✅ 3 VIỆC CẦN LÀM HÔM NAY</div>
+          <div class="mm-checklist-grid">
+            ${(r.checklist || [])
+              .map(
+                (it) =>
+                  `<div class="mm-check-item"><span class="mm-check-tag">${esc(it.tag)}</span><span>${esc(it.text)}</span></div>`
+              )
+              .join("")}
+          </div>
+        </div>
         <div class="mm-root-hint">👇 <strong>Cách đọc nhanh trong 5 giây:</strong> Nhấn vào bất kỳ nhánh nào bên dưới để sổ ra nguyên nhân → Nhấn tiếp vào từng tín hiệu để xem giải thích đời thường &amp; mở thẳng biểu đồ gốc.</div>
       </div>
 

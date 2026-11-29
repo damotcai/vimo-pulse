@@ -2941,3 +2941,68 @@ body.modal-open { overflow: hidden; }
     padding-left: 14px;
   }
 }
+
+
+/* v17 — Daily 3-Item Action Checklist on Mindmap Root */
+.mm-checklist {
+  margin: 12px 0 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.48);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+}
+
+.mm-checklist-head {
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #38bdf8;
+  margin-bottom: 8px;
+}
+
+.mm-checklist-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.mm-check-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: var(--bg-card, rgba(30, 41, 59, 0.58));
+  border: 1px solid var(--border, rgba(148, 163, 184, 0.16));
+  font-size: 0.83rem;
+  line-height: 1.48;
+  color: var(--text-1, #e2e8f0);
+}
+
+.mm-check-tag {
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: #7dd3fc;
+}
+
+[data-theme="light"] .mm-checklist {
+  background: #f0f9ff;
+  border-color: rgba(14, 165, 233, 0.35);
+}
+
+[data-theme="light"] .mm-checklist-head,
+[data-theme="light"] .mm-check-tag {
+  color: #0369a1;
+}
+
+[data-theme="light"] .mm-check-item {
+  background: #ffffff;
+  color: #0f172a;
+}
+
+@media (max-width: 900px) {
+  .mm-checklist-grid {
+    grid-template-columns: 1fr;
+  }
+}
