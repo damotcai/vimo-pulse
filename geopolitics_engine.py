@@ -94,29 +94,39 @@ def compute_geopolitics_assessment(quotes: dict[str, dict[str, Any] | None]) -> 
     score = 82.0  # Calm baseline
     signals: list[dict[str, str]] = []
 
-    # 1. Oil War Supply Shock
+    # 1. Oil War Supply Shock — 2-Layer Logic: Absolute Level x 20-Session Momentum
     if oil_px is not None:
-        if float(oil_px) >= 90.0 or (oil_20d is not None and float(oil_20d) >= 12.0):
+        px = float(oil_px)
+        m20 = float(oil_20d) if oil_20d is not None else None
+        if px >= 85.0 and m20 is not None and m20 <= -8.0:
+            score -= 10.0
+            signals.append({
+                "code": "OIL_COOLING_HIGH",
+                "tone": "amber",
+                "title": f"Dầu thô còn cao nhưng ĐANG HẠ NHIỆT mạnh (Brent {px:.1f}$ · 20p {m20:+.1f}%)",
+                "detail": "Mặt bằng giá dầu vẫn cao (>85$) nhưng đà giảm sâu 20 phiên cho thấy rủi ro sốc lạm phát năng lượng đang dịu xuống — không đánh đồng với cú sốc chiến tranh mới.",
+            })
+        elif (px >= 90.0 and (m20 is None or m20 > -8.0)) or (m20 is not None and m20 >= 12.0):
             score -= 26.0
             signals.append({
                 "code": "OIL_SHOCK",
                 "tone": "rose",
-                "title": f"Sốc Dầu thô chiến tranh (Brent {oil_px:.1f}$ · 20p {oil_20d:+.1f}%)" if oil_20d is not None else f"Dầu thô nóng ({oil_px:.1f}$)",
+                "title": f"Sốc Dầu thô chiến tranh (Brent {px:.1f}$ · 20p {m20:+.1f}%)" if m20 is not None else f"Dầu thô nóng ({px:.1f}$)",
                 "detail": "Giá dầu tăng sốc gây lạm phát vòng 2, buộc Fed giữ/nâng lãi suất lâu hơn → áp lực mạnh lên toàn sàn CK VN, trừ nhóm Dầu khí & Vận tải biển.",
             })
-        elif float(oil_px) >= 80.0 or (oil_20d is not None and float(oil_20d) >= 6.0):
+        elif px >= 80.0 or (m20 is not None and m20 >= 6.0):
             score -= 12.0
             signals.append({
                 "code": "OIL_WATCH",
                 "tone": "amber",
-                "title": f"Dầu thô nhích cao ({oil_px:.1f}$ · 20p {oil_20d:+.1f}%)" if oil_20d is not None else f"Dầu thô ở vùng {oil_px:.1f}$",
+                "title": f"Dầu thô nhích cao ({px:.1f}$ · 20p {m20:+.1f}%)" if m20 is not None else f"Dầu thô ở vùng {px:.1f}$",
                 "detail": "Cần theo dõi rủi ro leo thang Trung Đông / vận tải biển đẩy chi phí năng lượng.",
             })
         else:
             signals.append({
                 "code": "OIL_CALM",
                 "tone": "emerald",
-                "title": f"Giá Dầu trong tầm kiểm soát ({oil_px:.1f}$)",
+                "title": f"Giá Dầu trong tầm kiểm soát ({px:.1f}$)",
                 "detail": "Chưa xuất hiện cú sốc nguồn cung năng lượng gây bùng phát lạm phát tức thời.",
             })
 
