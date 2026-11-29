@@ -28,6 +28,7 @@ from typing import Any
 import requests
 
 from db_store import macro_db
+from event_risk_engine import compute_event_shock_guard
 from security_utils import atomic_write_json, build_pooled_session, get_logger
 
 logger = get_logger("macro_fetcher")
@@ -3307,7 +3308,16 @@ def compute_investment_strategy(data: dict[str, Any]) -> dict[str, Any]:
     s_tech = round(_clamp(s_tech, 2.0, 20.0), 1)
     tech_note = f"{vni.get('trend', '—')} · RSI {vni_rsi:.0f}"
 
-    total_score = round(s_growth + s_infl + s_mon + s_fx + s_tech)
+    # --- Non-Linear FOMC / Event Shock Guard (T-14 -> T-0 Rate-Hike Penalty + VN Resonance) ---
+    event_guard = compute_event_shock_guard(
+        fedwatch=fw,
+        vn_money_fx=data.get("vn_money_fx"),
+        calendar=data.get("calendar"),
+        us_cpi=us_cpi,
+        us_core_pce=us_cpce,
+    )
+    raw_total_score = round(s_growth + s_infl + s_mon + s_fx + s_tech)
+    total_score = int(round(_clamp(raw_total_score - float(event_guard.get("score_penalty") or 0.0), 5.0, 100.0)))
 
     # --- Overall Posture ---
     if total_score >= 70:
@@ -3336,14 +3346,16 @@ def compute_investment_strategy(data: dict[str, Any]) -> dict[str, Any]:
         )
 
     # --- Dynamic Tactical Asset Allocation (sums strictly to 100%) ---
-    # Base allocation adjusted smoothly by live scores
-    eq_w = int(round(_clamp(22 + (total_score - 30) * 0.72 + (s_tech - 10) * 0.8, 20, 65)))
+    # Base allocation adjusted smoothly by live scores + FOMC Event Shock equity cap
+    eq_w = int(round(_clamp(22 + (total_score - 30) * 0.72 + (s_tech - 10) * 0.8, 15, 65)))
+    if event_guard.get("equity_cap_pct") is not None:
+        eq_w = min(eq_w, int(event_guard["equity_cap_pct"]))
     gold_w = int(round(_clamp(12 + (20 - s_infl) * 0.65 + (10 - s_mon) * 0.4, 10, 28)))
     usd_w = int(round(_clamp(8 + (20 - s_fx) * 0.55 + (prob_hike * 0.05), 5, 22)))
     cash_w = 100 - eq_w - gold_w - usd_w
     if cash_w < 10:
         diff = 10 - cash_w
-        eq_w = max(20, eq_w - diff)
+        eq_w = max(15, eq_w - diff)
         cash_w = 100 - eq_w - gold_w - usd_w
 
     # Enrich Gold allocation reason with live SJC spread if available
@@ -3540,12 +3552,14 @@ def compute_investment_strategy(data: dict[str, Any]) -> dict[str, Any]:
 
     return {
         "total_score": total_score,
+        "raw_total_score": raw_total_score,
         "stance": stance,
         "summary_action": summary_action,
         "pillars": pillars,
         "allocation": allocation,
         "sector_playbook": sector_playbook,
         "triggers": triggers,
+        "event_guard": event_guard,
     }
 
 
