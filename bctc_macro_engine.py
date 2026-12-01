@@ -1728,6 +1728,26 @@ def _run_valuation_models(
                 "weight": 0.25,
                 "formula": f"CF nền {_fmt_bn(base_cf)}, g(5Y)={_pct(g_5y,1)}, WACC={_pct(w_eff,1)}, g_term={_pct(g_term,1)}",
             })
+    elif report_model in ("BANK", "SECURITIES") and bvps > 0 and roe_ttm > 0:
+        # 5b. Residual Income DCF for Banks / Securities (CFA standard)
+        roe_sust = _clamp(cust.get("target_roe", roe_ttm), 0.06, 0.26)
+        ke_eff = _clamp(ke, 0.10, 0.20)
+        g_ri = _clamp(min(g_term, roe_sust * 0.35), 0.03, 0.08)
+        bv = bvps
+        pv_ri = 0.0
+        for yr in range(1, 6):
+            ri = (roe_sust - ke_eff) * bv
+            pv_ri += ri / ((1.0 + ke_eff) ** yr)
+            bv = bv * (1.0 + g_ri)
+        ri_term = (roe_sust - ke_eff) * bv * 0.65
+        pv_tv = (ri_term / max(0.04, ke_eff - g_ri)) / ((1.0 + ke_eff) ** 5)
+        ri_fv = max(bvps * 0.5, bvps + pv_ri + pv_tv)
+        models.append({
+            "method": "DCF Thu nhập Thặng dư (Residual Income)",
+            "fair_value": round(ri_fv, 0),
+            "weight": 0.25,
+            "formula": f"BVPS {_fmt_price(bvps)} + PV(RI 5Y: ROE {_pct(roe_sust,1)} vs Ke {_pct(ke_eff,1)}, g={_pct(g_ri,1)})",
+        })
 
     valid = [m for m in models if m["fair_value"] > 0]
     if valid:
@@ -2302,6 +2322,163 @@ def analyze_company_with_macro(
         else (str(is_y[-1].get("yearReport")) if is_y else "N/A")
     )
 
+    # ── v19: 3-Pillar Valuation Comparison (Book Value / P/E / DCF) & BCTC Accounting Forensics ──
+    def _find_model_fv(keyword: str) -> dict[str, Any] | None:
+        for m in val_models:
+            if keyword.lower() in (m.get("method") or "").lower():
+                return m
+        return None
+
+    m_pb = _find_model_fv("Justified P/B") or _find_model_fv("P/B")
+    m_pe = _find_model_fv("P/E")
+    m_dcf = _find_model_fv("DCF")
+
+    def _upside_of(v: float | None) -> float | None:
+        if not v or v <= 0 or current_price <= 0:
+            return None
+        return round(((v / current_price) - 1.0) * 100.0, 1)
+
+    three_pillars = {
+        "book_value": {
+            "title": "Định giá theo Sổ sách (BVPS & P/B)",
+            "bvps_1x": round(bvps, 0) if bvps > 0 else None,
+            "bvps_diff_pct": _upside_of(bvps) if bvps > 0 else None,
+            "fair_value": round(m_pb["fair_value"], 0) if m_pb else (round(bvps, 0) if bvps > 0 else None),
+            "upside_pct": _upside_of(m_pb["fair_value"]) if m_pb else _upside_of(bvps),
+            "formula": m_pb["formula"] if m_pb else f"Giá trị sổ sách thuần BVPS = {_fmt_price(bvps)}",
+        },
+        "pe_multiple": {
+            "title": "Định giá theo P/E (Lợi nhuận EPS)",
+            "fair_value": round(m_pe["fair_value"], 0) if m_pe else None,
+            "upside_pct": _upside_of(m_pe["fair_value"]) if m_pe else None,
+            "formula": m_pe["formula"] if m_pe else "EPS âm hoặc chưa đủ dữ liệu P/E",
+        },
+        "dcf_cashflow": {
+            "title": "Chiết khấu Dòng tiền (DCF)",
+            "fair_value": round(m_dcf["fair_value"], 0) if m_dcf else None,
+            "upside_pct": _upside_of(m_dcf["fair_value"]) if m_dcf else None,
+            "formula": m_dcf["formula"] if m_dcf else "Dòng tiền tự do âm — chưa áp dụng được DCF dương",
+        },
+    }
+
+    # Accounting Forensics — detect potential earnings manipulation / paper profits
+    forensic_checks: list[dict[str, Any]] = []
+    red_flags = 0
+    warn_flags = 0
+
+    if report_model == "CORPORATE":
+        ocf_npat = (ocf_ttm / npat_ttm) if (npat_ttm and npat_ttm > 0) else None
+        if ocf_npat is None:
+            forensic_checks.append({
+                "name": "Tiền mặt thật vs Lợi nhuận (OCF/LNST)",
+                "value": "LNST ≤ 0",
+                "tone": "rose",
+                "detail": "Lợi nhuận sau thuế âm/bằng 0 — cần soi kỹ nguyên nhân lỗ và khả năng duy trì dòng tiền.",
+            })
+            red_flags += 1
+        elif ocf_npat >= 0.9:
+            forensic_checks.append({
+                "name": "Tiền mặt thật vs Lợi nhuận (OCF/LNST)",
+                "value": f"{ocf_npat:.2f}x",
+                "tone": "emerald",
+                "detail": "Dòng tiền kinh doanh xác thực gần như 100% lợi nhuận báo cáo — độ tin cậy BCTC cao.",
+            })
+        elif ocf_npat >= 0.6:
+            forensic_checks.append({
+                "name": "Tiền mặt thật vs Lợi nhuận (OCF/LNST)",
+                "value": f"{ocf_npat:.2f}x",
+                "tone": "amber",
+                "detail": "Tiền về chậm hơn lợi nhuận kế toán — cần soi thêm Khoản phải thu và Hàng tồn kho.",
+            })
+            warn_flags += 1
+        else:
+            forensic_checks.append({
+                "name": "Tiền mặt thật vs Lợi nhuận (OCF/LNST)",
+                "value": f"{ocf_npat:.2f}x",
+                "tone": "rose",
+                "detail": "CẢNH BÁO LỢI NHUẬN GIẤY: Dòng tiền kinh doanh quá thấp so với LNST — rủi ro ghi nhận doanh thu ảo hoặc chôn vốn.",
+            })
+            red_flags += 1
+
+        fcf_ok = fcf_ttm > 0
+        forensic_checks.append({
+            "name": "Dòng tiền Tự do (FCF TTM)",
+            "value": f"{fcf_ttm/1e9:+,.0f} tỷ",
+            "tone": "emerald" if fcf_ok else "amber",
+            "detail": "Doanh nghiệp tự tạo tiền sau đầu tư CapEx, có khả năng trả cổ tức tiền mặt thật." if fcf_ok else "FCF âm do đầu tư mở rộng hoặc OCF yếu — cần xem kỹ tiến độ dự án và nguồn tài trợ.",
+        })
+        if not fcf_ok:
+            warn_flags += 1
+    else:
+        forensic_checks.append({
+            "name": "Chất lượng Tài sản & ROE (Bank/CK)",
+            "value": f"ROE {roe_ttm*100:.1f}%",
+            "tone": "emerald" if roe_ttm >= 0.16 else ("amber" if roe_ttm >= 0.10 else "rose"),
+            "detail": "Với Ngân hàng/Chứng khoán, cần soi thêm tỷ lệ nợ xấu (NPL), bao phủ nợ xấu (LLR) và tăng trưởng tín dụng thực.",
+        })
+        if roe_ttm < 0.10:
+            red_flags += 1
+
+    de_val = _safe_div(tot_debt, equity) if (equity and equity > 0) else None
+    if report_model == "CORPORATE" and de_val is not None:
+        if de_val > 1.5:
+            forensic_checks.append({
+                "name": "Đòn bẩy Nợ vay / VCSH (D/E)",
+                "value": f"{de_val:.2f}x",
+                "tone": "rose",
+                "detail": "Nợ vay vượt xa vốn chủ sở hữu — rủi ro lớn khi lãi suất vay BĐS/thương mại đang ở vùng 9.5%–10.7%.",
+            })
+            red_flags += 1
+        elif de_val > 0.8:
+            forensic_checks.append({
+                "name": "Đòn bẩy Nợ vay / VCSH (D/E)",
+                "value": f"{de_val:.2f}x",
+                "tone": "amber",
+                "detail": "Đòn bẩy ở mức trung bình — theo dõi sát chi phí lãi vay các quý tới.",
+            })
+            warn_flags += 1
+        else:
+            forensic_checks.append({
+                "name": "Đòn bẩy Nợ vay / VCSH (D/E)",
+                "value": f"{de_val:.2f}x",
+                "tone": "emerald",
+                "detail": "Cấu trúc tài chính lành mạnh, ít chịu áp lực chi phí lãi vay.",
+            })
+
+    # Divergence between revenue & profit growth (potential one-off financial income / accounting trick)
+    if rev_yoy_q is not None and npat_yoy_q is not None:
+        if npat_yoy_q > 0.35 and rev_yoy_q < 0.0:
+            forensic_checks.append({
+                "name": "Lệch pha Doanh thu vs Lợi nhuận",
+                "value": f"DT {rev_yoy_q*100:+.1f}% · LN {npat_yoy_q*100:+.1f}%",
+                "tone": "rose",
+                "detail": "Doanh thu giảm nhưng LNST tăng vọt — cần soi kỹ có phải lợi nhuận đột biến từ tài chính/bán tài sản hay hoàn nhập dự phòng không!",
+            })
+            red_flags += 1
+        else:
+            forensic_checks.append({
+                "name": "Đồng bộ Doanh thu vs Lợi nhuận",
+                "value": f"DT {rev_yoy_q*100:+.1f}% · LN {npat_yoy_q*100:+.1f}%",
+                "tone": "emerald" if (rev_yoy_q >= 0 and npat_yoy_q >= 0) else "amber",
+                "detail": "Tăng trưởng doanh thu và lợi nhuận tương đối nhất quán, không có dấu hiệu đột biến bất thường rõ rệt.",
+            })
+
+    if red_flags >= 2 or score_quality < 45:
+        trust_level, trust_tone = "CẢNH BÁO · CẦN SOI KỸ BCTC", "rose"
+    elif red_flags == 1 or warn_flags >= 2 or score_quality < 65:
+        trust_level, trust_tone = "TRUNG BÌNH · NÊN KIỂM CHỨNG THÊM", "amber"
+    else:
+        trust_level, trust_tone = "ĐỘ TIN CẬY CAO · SỐ LIỆU SẠCH", "emerald"
+
+    forensics = {
+        "trust_level": trust_level,
+        "trust_tone": trust_tone,
+        "red_flags": red_flags,
+        "warn_flags": warn_flags,
+        "note": "Số liệu BCTC luôn có độ trễ và có thể bị làm đẹp ngắn hạn — hãy luôn đối chiếu Tiền mặt thật (OCF) với Lợi nhuận và kiểm tra kiểm toán bán niên/năm.",
+        "checks": forensic_checks,
+    }
+
     return {
         "ticker": sym,
         "company_name": bundle.get("company_name", sym),
@@ -2354,6 +2531,8 @@ def analyze_company_with_macro(
             "pure_fair_value": round(pure_fv, 0),
             "pure_upside_pct": round(pure_upside * 100, 1),
             "models": val_models,
+            "three_pillars": three_pillars,
+            "forensics": forensics,
             "pe_bands": pe_bands,
             "pb_bands": pb_bands,
             "assumptions": {

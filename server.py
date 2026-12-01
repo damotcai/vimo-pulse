@@ -33,6 +33,7 @@ from bctc_macro_engine import (
 )
 from db_store import macro_db
 from macro_fetcher import build_dashboard, fetch_calendar_fast, fetch_watchlist_stocks, get_cached_dashboard
+from trading_pro_engine import analyze_trading_ticker, scan_trading_universe
 from wyckoff_engine import analyze_symbol_wyckoff, build_wyckoff_radar
 from fusion_engine import (
     PEER_PRESETS,
@@ -526,6 +527,32 @@ class MacroHandler(BaseHTTPRequestHandler):
                 self._send_json({"error": str(exc)}, status=404 if "Không lấy được" in str(exc) else 400)
             except Exception as exc:
                 self._send_internal_error("GET /api/wyckoff/analyze", exc)
+            return
+
+        # --- v19 Short-Term Trading Pro (5-Method Confluence & Scanner) ---
+        if path == "/api/trading/scan":
+            try:
+                force = qs.get("force", ["0"])[0] in ("1", "true", "yes")
+                dash = _latest_payload or get_cached_dashboard() or {}
+                m_score = (dash.get("strategy") or {}).get("total_score")
+                res = scan_trading_universe(macro_score=float(m_score) if m_score is not None else None, force=force)
+                self._send_json(res)
+            except Exception as exc:
+                self._send_internal_error("GET /api/trading/scan", exc)
+            return
+
+        if path.startswith("/api/trading/analyze/"):
+            raw_symbol = path.split("/api/trading/analyze/", 1)[1].strip("/")
+            try:
+                symbol = validate_ticker(raw_symbol)
+                dash = _latest_payload or get_cached_dashboard() or {}
+                m_score = (dash.get("strategy") or {}).get("total_score")
+                res = analyze_trading_ticker(symbol, macro_score=float(m_score) if m_score is not None else None)
+                self._send_json(res, status=200 if res.get("available") else 404)
+            except ValueError as exc:
+                self._send_json({"error": str(exc)}, status=400)
+            except Exception as exc:
+                self._send_internal_error("GET /api/trading/analyze", exc)
             return
 
         # --- v8 Super-Fusion 3-in-1, Peer Comparison & Morning Brief Endpoints ---

@@ -3842,14 +3842,26 @@ def build_dashboard(force: bool = False, mode: str = "smart", user_check: bool =
         f_geo = ex.submit(run_src, "geopolitics", fetch_geopolitics_and_petrodollar)
 
         def _safe_res(fut, default, timeout=14.0, label=""):
+            def _fallback_cached():
+                if not label:
+                    return default
+                with _cache_lock:
+                    cached = (_source_cache.get(label) or {}).get("data")
+                if cached is not None and _is_valid_source_data(label, cached):
+                    source_status[label] = {"ok": True, "fresh": False}
+                    return cached
+                return default
+
             try:
                 val = fut.result(timeout=timeout)
-                return val if val is not None else default
+                if val is not None and (not label or _is_valid_source_data(label, val)):
+                    return val
+                return _fallback_cached()
             except Exception as exc:
-                logger.warning("Dashboard future '%s' timed out/failed: %s", label, type(exc).__name__)
+                logger.warning("Dashboard future '%s' timed out/failed: %s — preserving DB cache", label, type(exc).__name__)
                 if label:
                     source_status[label] = {"ok": False, "fresh": False}
-                return default
+                return _fallback_cached()
 
         bls = _safe_res(f_bls, {}, 18.0, "bls")
         bea = _safe_res(f_bea, {}, 14.0, "bea")
