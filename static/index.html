@@ -15,15 +15,16 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
-  <link rel="stylesheet" href="/static/styles.css?v=18" />
+  <link rel="stylesheet" href="/static/styles.css?v=19" />
   <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js" defer></script>
-  <script src="/static/bctc_module.js?v=18" defer></script>
-  <script src="/static/wyckoff_module.js?v=18" defer></script>
-  <script src="/static/pro_modules.js?v=18" defer></script>
-  <script src="/static/event_guard_module.js?v=18" defer></script>
-  <script src="/static/vn_rates_sector_module.js?v=18" defer></script>
-  <script src="/static/mindmap_module.js?v=18" defer></script>
-  <script src="/static/app.js?v=18" defer></script>
+  <script src="/static/bctc_module.js?v=19" defer></script>
+  <script src="/static/wyckoff_module.js?v=19" defer></script>
+  <script src="/static/pro_modules.js?v=19" defer></script>
+  <script src="/static/event_guard_module.js?v=19" defer></script>
+  <script src="/static/vn_rates_sector_module.js?v=19" defer></script>
+  <script src="/static/trading_module.js?v=19" defer></script>
+  <script src="/static/mindmap_module.js?v=19" defer></script>
+  <script src="/static/app.js?v=19" defer></script>
 </head>
 <body>
   <div class="app-shell" id="app-shell">
@@ -107,6 +108,16 @@
           </span>
           <span class="ws-label">Wyckoff × Vĩ mô</span>
           <span class="ws-key">7</span>
+        </button>
+
+        <button class="ws-tab" data-tab="trading" data-tooltip="Trading Ngắn hạn · Nến & 5 Phương pháp (Phím 9)" role="tab" aria-selected="false">
+          <span class="ws-ico" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 4v3m0 10v3M7 7h4v10H7zM17 3v5m0 8v5M15 8h4v8h-4z"/>
+            </svg>
+          </span>
+          <span class="ws-label">Trading Ngắn hạn</span>
+          <span class="ws-key">9</span>
         </button>
 
         <button class="ws-tab" data-tab="macro" data-tooltip="Lạm phát · PMI · Lao động (Phím 2)" role="tab" aria-selected="false">
@@ -238,6 +249,16 @@
           <div class="ticker-inner" id="ticker-strip">
             <div class="ticker-skeleton">Đang kết nối dữ liệu VN-Index &amp; vĩ mô trực tuyến...</div>
           </div>
+        </div>
+
+        <!-- v19: Global Parallel Preload Progress Bar (auto-hides when all tabs ready) -->
+        <div class="global-sync-bar hidden" id="global-sync-bar" role="status" aria-live="polite">
+          <div class="gsb-inner">
+            <span class="vimo-spinner" id="gsb-spinner"></span>
+            <span class="gsb-text" id="gsb-text">Đang tải đồng loạt dữ liệu toàn hệ thống...</span>
+            <span class="gsb-pct mono" id="gsb-pct">0%</span>
+          </div>
+          <div class="gsb-track"><div class="gsb-fill" id="gsb-fill" style="width:0%"></div></div>
         </div>
       </header>
 
@@ -2074,6 +2095,12 @@
               </div>
             </div>
           </section>
+        </div>
+        <!-- =====================================================================
+             WORKSPACE 9: TRADING NGẮN HẠN PRO (NẾN NHẬT · 5 PHƯƠNG PHÁP · BỘ LỌC)
+             ===================================================================== -->
+        <div class="ws-pane" data-pane="trading" id="pane-trading">
+          <div id="trading-pro-mount"></div>
         </div>
       </main>
 

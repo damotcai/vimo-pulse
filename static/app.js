@@ -30,6 +30,7 @@
     fusion: "Hội tụ 3-in-1 & Danh mục",
     bctc: "BCTC × Vĩ mô Pro",
     wyckoff: "Wyckoff VSA × Vĩ mô",
+    trading: "Trading Ngắn hạn · Nến & 5 Phương pháp",
     macro: "Lạm phát · PMI · Lao động",
     rates: "FedWatch & Lợi suất",
     fx: "Tỷ giá · Vàng SJC · SBV",
@@ -265,6 +266,9 @@
     }
     if (tab === "wyckoff" || tab === "all") {
       window.WyckoffModule?.onShow();
+    }
+    if (tab === "trading" || tab === "all") {
+      window.TradingModule?.onShow();
     }
     window.ProModules?.onShowTab(tab);
   }
@@ -3080,10 +3084,27 @@
     }
   }
 
+  function syncSidebarScore(data) {
+    const st = data && data.strategy;
+    if (!st) return;
+    const sbVal = $("#sb-score-val");
+    const sbSub = $("#sb-score-sub");
+    if (sbVal) {
+      const sc = st.total_score ?? 50;
+      sbVal.textContent = `${sc}/100`;
+      sbVal.style.color = sc >= 70 ? "var(--emerald, #34d399)" : sc >= 45 ? "var(--amber, #fbbf24)" : "var(--rose, #fb7185)";
+    }
+    if (sbSub) {
+      sbSub.textContent = (st.stance && (st.stance.short || st.stance.label)) || "Đã đồng bộ";
+    }
+  }
+
   function renderDashboard(data) {
     state.data = data;
+    window.__vimoLatestDash = data;
     updateGreeting();
     renderTicker(data);
+    syncSidebarScore(data);
     renderVisibleWorkspace();
     renderFooterSources(data);
   }
@@ -3108,30 +3129,67 @@
     return `${vni}|${sc}|${cpi}|${fx}|${f1m}|${calN}|${pts}`;
   }
 
-  function scheduleIdlePrefetch() {
-    if (idlePrefetchStarted) return;
-    idlePrefetchStarted = true;
-    const run = () => {
-      window.__vimoPrefetch = window.__vimoPrefetch || {};
-      const targets = [
-        ["fusion_live", "/api/fusion/matrix?scenario=live&force=0"],
-        ["bctc_live", "/api/bctc/portfolio?scenario=live"],
-      ];
-      targets.forEach(([key, url]) => {
-        if (window.__vimoPrefetch[key]) return;
-        fetch(url, { cache: "no-store" })
-          .then((r) => (r.ok ? r.json() : null))
-          .then((d) => {
-            if (d && !d.error) window.__vimoPrefetch[key] = { ts: Date.now(), data: d };
-          })
-          .catch(() => {});
-      });
-    };
-    if ("requestIdleCallback" in window) {
-      window.requestIdleCallback(() => setTimeout(run, 1200), { timeout: 4000 });
-    } else {
-      setTimeout(run, 1800);
+  function updateGlobalSyncBar(doneCount, totalCount, labelText, finished = false) {
+    const bar = $("#global-sync-bar");
+    const txt = $("#gsb-text");
+    const pctEl = $("#gsb-pct");
+    const fill = $("#gsb-fill");
+    const spin = $("#gsb-spinner");
+    if (!bar) return;
+    const pct = Math.min(100, Math.round((doneCount / Math.max(1, totalCount)) * 100));
+    bar.classList.remove("hidden", "done");
+    if (txt) txt.textContent = labelText;
+    if (pctEl) pctEl.textContent = `${pct}%`;
+    if (fill) fill.style.width = `${pct}%`;
+    if (spin) spin.style.display = finished ? "none" : "inline-block";
+    if (finished) {
+      bar.classList.add("done");
+      setTimeout(() => {
+        bar.classList.add("hidden");
+      }, 1400);
     }
+  }
+
+  function scheduleIdlePrefetch(forceRefresh = false) {
+    if (idlePrefetchStarted && !forceRefresh) return;
+    idlePrefetchStarted = true;
+    window.__vimoPrefetch = window.__vimoPrefetch || {};
+    const targets = [
+      ["bctc_live", "/api/bctc/portfolio?scenario=live", "BCTC"],
+      ["wyckoff_radar", "/api/wyckoff/radar", "Wyckoff"],
+      ["fusion_live", `/api/fusion/matrix?scenario=live&force=${forceRefresh ? 1 : 0}`, "Hội tụ 3-in-1"],
+      ["trading_scan", `/api/trading/scan?force=${forceRefresh ? 1 : 0}`, "Trading T+"],
+    ];
+    let completed = 0;
+    const total = targets.length;
+    updateGlobalSyncBar(0, total, "Đang tải đồng loạt toàn hệ thống: Vĩ mô · BCTC · Wyckoff · Hội tụ · Trading...", false);
+
+    targets.forEach(([key, url, label]) => {
+      if (!forceRefresh && window.__vimoPrefetch[key]) {
+        completed += 1;
+        if (completed >= total) {
+          updateGlobalSyncBar(total, total, "✓ Đã đồng bộ sẵn dữ liệu cho toàn bộ 9 tab — chuyển tab tức thì!", true);
+        }
+        return;
+      }
+      fetch(url, { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (d && !d.error) {
+            window.__vimoPrefetch[key] = { ts: Date.now(), data: d };
+            if (key === "fusion_live") window.MindmapModule?.setFusionData(d);
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          completed += 1;
+          if (completed >= total) {
+            updateGlobalSyncBar(total, total, "✓ Đã tải xong toàn bộ dữ liệu (Vĩ mô · BCTC · Wyckoff · Hội tụ · Trading)", true);
+          } else {
+            updateGlobalSyncBar(completed, total, `Đang tải đồng loạt toàn hệ thống (vừa xong ${label} · ${completed}/${total})...`, false);
+          }
+        });
+    });
   }
 
   function hydrateLocalDashboardSnapshot() {
@@ -3268,7 +3326,7 @@
     // Keyboard shortcuts 1..8 & 0 (when not typing in search input)
     window.addEventListener("keydown", (e) => {
       if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT")) return;
-      const map = { "m": "mindmap", "M": "mindmap", "1": "strategy", "2": "macro", "3": "rates", "4": "fx", "5": "news", "6": "bctc", "7": "wyckoff", "8": "fusion", "0": "all" };
+      const map = { "m": "mindmap", "M": "mindmap", "1": "strategy", "2": "macro", "3": "rates", "4": "fx", "5": "news", "6": "bctc", "7": "wyckoff", "8": "fusion", "9": "trading", "0": "all" };
       if (map[e.key]) switchTab(map[e.key]);
     });
 
@@ -3308,10 +3366,11 @@
     });
     $("#sidebar-backdrop")?.addEventListener("click", closeMobileDrawer);
 
-    // Smart Per-Source Incremental Refresh (Shift+Click forces full re-check, still DB-protected!)
+    // Smart Per-Source Incremental Refresh (also refreshes preloaded workspaces)
     $("#btn-refresh")?.addEventListener("click", (e) => {
       const hardForce = !!(e && e.shiftKey);
       fetchDashboard("smart", hardForce, 0, true);
+      scheduleIdlePrefetch(true);
     });
     $("#btn-cal-refresh")?.addEventListener("click", () => refreshCalendarOnly(true));
 

@@ -147,10 +147,20 @@
   // VIEW A: PORTFOLIO FUSED MATRIX
   // =========================================================================
 
-  async function loadPortfolio() {
+  async function loadPortfolio(force = false) {
     try {
+      const pref = !force && bState.scenario === "live" && window.__vimoPrefetch?.bctc_live;
+      if (pref && pref.data) {
+        bState.portfolio = pref.data;
+        renderPortfolio(pref.data);
+        return;
+      }
       const pf = await apiGet(`/api/bctc/portfolio?scenario=${bState.scenario}`);
       bState.portfolio = pf;
+      if (bState.scenario === "live") {
+        window.__vimoPrefetch = window.__vimoPrefetch || {};
+        window.__vimoPrefetch.bctc_live = { ts: Date.now(), data: pf };
+      }
       renderPortfolio(pf);
     } catch (err) {
       showStatus(`Không tải được Ma trận BCTC × Vĩ mô: ${err.message}`, true);
@@ -788,6 +798,71 @@
       <div class="bctc-kpi-box"><div class="bctc-kpi-lbl">Upside thực</div><div class="bctc-kpi-val" style="color:${v.upside_pct >= 0 ? t.emerald : t.rose}">${fmtPct(v.upside_pct, true)}</div></div>`;
 
     const tbody = $("#table-bd-val-models tbody");
+    const valTableWrap = $("#table-bd-val-models")?.closest(".table-wrap") || $("#table-bd-val-models");
+    if (valTableWrap && (v.three_pillars || v.forensics)) {
+      let mount3 = $("#bctc-three-pillars-mount");
+      if (!mount3) {
+        mount3 = document.createElement("div");
+        mount3.id = "bctc-three-pillars-mount";
+        valTableWrap.parentNode.insertBefore(mount3, valTableWrap);
+      }
+      const tp = v.three_pillars || {};
+      const fn = v.forensics || {};
+      const bv = tp.book_value || {};
+      const pe = tp.pe_multiple || {};
+      const dcf = tp.dcf_cashflow || {};
+      const pillCard = (icon, title, fvVal, upVal, sub, extra) => {
+        const upCls = upVal > 5 ? "up" : upVal < -5 ? "down" : "";
+        const upStr = upVal !== null && upVal !== undefined ? fmtPct(upVal, true) : "—";
+        return `
+          <div class="bctc-val3-card">
+            <div class="bctc-val3-head">${icon} ${esc(title)}</div>
+            <div class="bctc-val3-price mono">${fvVal ? fmtPrice(fvVal) : "—"} <span class="bctc-val3-up ${upCls}">${esc(upStr)}</span></div>
+            ${extra ? `<div class="bctc-val3-extra">${extra}</div>` : ""}
+            <div class="bctc-val3-sub">${esc(sub || "")}</div>
+          </div>`;
+      };
+      const fTone = fn.trust_tone === "emerald" ? "good" : fn.trust_tone === "rose" ? "bad" : "warn";
+      const checksHtml = (fn.checks || [])
+        .map((c) => {
+          const ct = c.tone === "emerald" ? "good" : c.tone === "rose" ? "bad" : "warn";
+          return `
+            <div class="bctc-for-item tone-${ct}">
+              <div class="bctc-for-top"><strong>${esc(c.name)}</strong><span class="mm-pill ${ct}">${esc(c.value)}</span></div>
+              <div class="bctc-for-desc">${esc(c.detail)}</div>
+            </div>`;
+        })
+        .join("");
+
+      mount3.innerHTML = `
+        <div class="bctc-val3-grid">
+          ${pillCard(
+            "📘",
+            "Sổ sách (BVPS & P/B)",
+            bv.fair_value,
+            bv.upside_pct,
+            bv.formula,
+            bv.bvps_1x ? `Giá trị sổ sách thuần 1.0x: <strong class="mono">${fmtPrice(bv.bvps_1x)}</strong> (${bv.bvps_diff_pct !== null && bv.bvps_diff_pct !== undefined ? fmtPct(bv.bvps_diff_pct, true) : "—"})` : ""
+          )}
+          ${pillCard("📊", "Định giá theo P/E", pe.fair_value, pe.upside_pct, pe.formula, `EPS TTM: <strong class="mono">${fmtPrice(m.eps_ttm)}</strong> · P/E hiện tại: <strong class="mono">${m.pe ? Number(m.pe).toFixed(1) + "x" : "—"}</strong>`)}
+          ${pillCard("💵", "Chiết khấu Dòng tiền (DCF)", dcf.fair_value, dcf.upside_pct, dcf.formula, `WACC động: <strong class="mono">${v.assumptions?.wacc ? (v.assumptions.wacc * 100).toFixed(1) + "%" : "—"}</strong>`)}
+        </div>
+        ${
+          fn.checks && fn.checks.length
+            ? `<div class="bctc-forensics-box tone-${fTone}">
+                <div class="bctc-for-head">
+                  <div>
+                    <strong>🔎 Soi xét Chất lượng BCTC (Kiểm tra rủi ro làm đẹp số liệu)</strong>
+                    <div class="bctc-for-note">${esc(fn.note || "")}</div>
+                  </div>
+                  <span class="mm-pill ${fTone}">${esc(fn.trust_level || "")}</span>
+                </div>
+                <div class="bctc-for-grid">${checksHtml}</div>
+              </div>`
+            : ""
+        }`;
+    }
+
     if (tbody) {
       tbody.innerHTML = (v.models || [])
         .map(

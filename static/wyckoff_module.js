@@ -97,11 +97,26 @@
     }
   }
 
-  async function loadRadar() {
+  async function loadRadar(force = false) {
+    const pref = !force && window.__vimoPrefetch?.wyckoff_radar;
+    if (pref && pref.data) {
+      const data = pref.data;
+      wState.radar = data;
+      showStatus("");
+      renderRadar(data);
+      if (data.default_detail && !wState.currentDetail) {
+        wState.currentSymbol = data.default_detail.symbol;
+        wState.currentDetail = data.default_detail;
+        renderDetail(data.default_detail);
+      }
+      return;
+    }
     showStatus("Đang quét chu kỳ Wyckoff × Vĩ mô cho 4 chỉ số & toàn rổ cổ phiếu...");
     try {
       const data = await apiGet("/api/wyckoff/radar");
       wState.radar = data;
+      window.__vimoPrefetch = window.__vimoPrefetch || {};
+      window.__vimoPrefetch.wyckoff_radar = { ts: Date.now(), data };
       showStatus("");
       renderRadar(data);
       if (data.default_detail && !wState.currentDetail) {

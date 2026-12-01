@@ -13,10 +13,11 @@
   "use strict";
 
   const state = {
-    viewMode: window.innerWidth > 1080 ? "radial" : window.innerWidth > 860 ? "map" : "list",
+    viewMode: window.innerWidth >= 768 ? "radial" : "list",
     filter: "all", // "all" | "bad" | "good"
     searchQuery: "",
     zoom: 1.0,
+    userZoomed: false,
     panX: 0,
     panY: 0,
     selectedBranchId: null,
@@ -60,15 +61,17 @@
   function branchToneFromChildren(children) {
     if (!children || !children.length) return "amber";
     let bad = 0;
+    let warn = 0;
     let good = 0;
     children.forEach((c) => {
       if (c.tone === "rose") bad += 1;
       else if (c.tone === "emerald") good += 1;
+      else warn += 1;
     });
     if (bad >= 2 || (bad >= 1 && good === 0)) return "rose";
-    if (good >= 2 && bad === 0) return "emerald";
     if (bad > good) return "rose";
-    if (good > bad) return "emerald";
+    if (bad === 0 && warn === 0 && good >= 1) return "emerald";
+    if (bad === 0 && good > warn) return "emerald";
     return "amber";
   }
 
@@ -429,6 +432,18 @@
           : "Dòng tiền khối ngoại giao dịch cân bằng, không gây đột biến cung.",
         impact: "Ưu tiên các mã có câu chuyện nội tại tốt hoặc ít chịu áp lực xả ròng từ ETF ngoại.",
         actions: [{ label: "Xem Dòng tiền Khối ngoại ↗", tab: "strategy" }],
+      });
+    }
+
+    if (!b4Children.length) {
+      b4Children.push({
+        id: "b4_syncing",
+        tone: "amber",
+        title: "Dữ liệu VN-Index & Độ rộng HOSE",
+        metric: "Đang đồng bộ lại từ HOSE/VNDirect...",
+        why: "Nguồn VNDirect/CafeF vừa phản hồi chậm tạm thời trong phiên đồng bộ gần nhất.",
+        impact: "Bấm nút Cập nhật trên góc phải để tải lại dữ liệu chỉ số VN-Index, Độ rộng HOSE và Khối ngoại.",
+        actions: [{ label: "Xem Chiến lược VN-Index ↗", tab: "strategy" }],
       });
     }
 
@@ -1108,9 +1123,38 @@
     return `<div class="mm-branches-grid">${branchesHtml || `<div class="mm-empty">Không có tín hiệu nào khớp bộ lọc hiện tại.</div>`}</div>`;
   }
 
+  // Auto-fit Radial Canvas to container width so iPad & narrow windows NEVER overlap!
+  function autoFitRadial() {
+    const stage = document.getElementById("mm-radial-stage");
+    const world = document.getElementById("mm-radial-world");
+    if (!stage || !world) return;
+
+    const availW = Math.max(320, stage.clientWidth - 24);
+    const naturalW = Math.max(world.offsetWidth || 1140, 1120);
+    const naturalH = world.offsetHeight || 520;
+
+    if (!state.userZoomed) {
+      const fit = Math.min(1.0, Math.max(0.54, Math.floor((availW / naturalW) * 100) / 100));
+      state.zoom = fit;
+      state.panX = 0;
+      state.panY = 0;
+    }
+
+    world.style.transform = `translate(${state.panX}px, ${state.panY}px) scale(${state.zoom})`;
+    const scaledH = Math.ceil(naturalH * state.zoom) + 104;
+    stage.style.minHeight = `${Math.max(420, scaledH)}px`;
+
+    const pctEl = stage.querySelector(".mm-zoom-pct");
+    if (pctEl) pctEl.textContent = `${Math.round(state.zoom * 100)}%`;
+  }
+
   function redrawActiveSvg() {
-    if (state.viewMode === "radial") drawRadialSvg();
-    else if (state.viewMode === "map") drawHorizontalSvg();
+    if (state.viewMode === "radial") {
+      autoFitRadial();
+      drawRadialSvg();
+    } else if (state.viewMode === "map") {
+      drawHorizontalSvg();
+    }
   }
 
   function render(data, fusionOverride) {
@@ -1257,11 +1301,13 @@
     if (zBtn) {
       const val = zBtn.dataset.mmZoom;
       if (val === "reset") {
+        state.userZoomed = false;
         state.zoom = 1.0;
         state.panX = 0;
         state.panY = 0;
       } else {
-        state.zoom = Math.max(0.7, Math.min(1.3, Math.round((state.zoom + Number(val)) * 10) / 10));
+        state.userZoomed = true;
+        state.zoom = Math.max(0.5, Math.min(1.3, Math.round((state.zoom + Number(val)) * 10) / 10));
       }
       if (state.lastDashData) render(state.lastDashData);
       return;
@@ -1334,7 +1380,14 @@
   let resizeTimer = null;
   window.addEventListener("resize", () => {
     clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(redrawActiveSvg, 80);
+    resizeTimer = setTimeout(() => {
+      if (state.viewMode === "radial" && window.innerWidth < 720) {
+        state.viewMode = "list";
+        if (state.lastDashData) render(state.lastDashData);
+        return;
+      }
+      redrawActiveSvg();
+    }, 80);
   });
 
   window.MindmapModule = {
