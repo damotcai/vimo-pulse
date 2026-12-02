@@ -1,13 +1,12 @@
 """
-VĨ MÔ PULSE — Short-Term Trading Pro Engine (Multi-Method Confluence)
-Combines 5 independent technical methods on daily OHLCV bars to find high-probability
-confluence setups, quantitative Entry / Stop-Loss / TP1 / TP2 / R:R trade plans,
-and scans the liquid Vietnam stock universe for top short-term setups:
-  1. EMA Trend & Pullback (EMA 9 / 20 / 50)
+VĨ MÔ PULSE — Short-Term Trading Pro Engine (v20 — EMA 34/89/100/200 & Extreme Danger Radar)
+Combines 5 independent technical methods on daily OHLCV bars (up to 420 sessions for true EMA 200):
+  1. Institutional EMA Wave Stack (EMA 34 / 89 / 100 / 200 — Sonic R & Bull/Bear regime)
   2. MACD (12, 26, 9) Momentum & Histogram
   3. RSI (14) & Bollinger Bands (20, 2σ) + Squeeze
-  4. Volume Surge & Price Action (20D Breakout / Pinbar / VSA)
+  4. Volume Surge, Distribution Day Counter (15D) & Candlestick Patterns (Pinbar / Engulfing / Bull-Trap)
   5. Support / Resistance & ATR(14) Risk-Reward Plan
+Plus a dedicated 6-flag Extreme Danger / Crash Radar to warn immediately when conditions turn critically bearish.
 """
 
 from __future__ import annotations
@@ -33,12 +32,23 @@ _HEADERS = {
     ),
 }
 
+# 20 high-liquidity Vietnam stocks across Banking, Real Estate, Steel, Retail, Tech, Energy, Consumer
+TRADING_UNIVERSE = [
+    "SAB", "CTG", "MBB", "TPB", "VCB", "VNM", "FPT",
+    "HPG", "GAS", "DPM", "KDH", "SSI", "VIC", "VJC",
+    "TCB", "ACB", "MWG", "STB", "VPB", "VHM",
+]
 
-def fetch_ohlcv_bars(symbol: str, days: int = 260) -> list[dict[str, Any]]:
-    """Fetch daily OHLCV bars from VNDirect dchart-api with local BCTC bundle fallback."""
+_SCAN_LOCK = threading.Lock()
+_SCAN_CACHE: dict[str, Any] = {"ts": 0.0, "data": None}
+_SCAN_TTL_SEC = 180.0
+
+
+def fetch_ohlcv_bars(symbol: str, days: int = 460) -> list[dict[str, Any]]:
+    """Fetch daily OHLCV bars (up to ~300+ trading sessions for accurate EMA 200) from VNDirect with BCTC fallback."""
     sym = validate_ticker(symbol)
     to_ts = int(time.time())
-    from_ts = to_ts - max(120, days) * 86400
+    from_ts = to_ts - max(180, days) * 86400
     url = (
         f"https://dchart-api.vndirect.com.vn/dchart/history"
         f"?resolution=D&symbol={sym}&from={from_ts}&to={to_ts}"
@@ -71,7 +81,6 @@ def fetch_ohlcv_bars(symbol: str, days: int = 260) -> list[dict[str, Any]]:
     except Exception as exc:
         logger.debug("VNDirect OHLCV fetch failed for %s: %s", sym, type(exc).__name__)
 
-    # Fallback: local BCTC cached prices
     try:
         bundle = load_company_bundle(sym)
         raw = (bundle or {}).get("prices") or []
@@ -94,15 +103,6 @@ def fetch_ohlcv_bars(symbol: str, days: int = 260) -> list[dict[str, Any]]:
     except Exception:
         pass
     return []
-
-TRADING_UNIVERSE = [
-    "SAB", "CTG", "MBB", "TPB", "VCB", "VNM", "FPT",
-    "HPG", "GAS", "DPM", "KDH", "SSI", "VIC", "VJC",
-]
-
-_SCAN_LOCK = threading.Lock()
-_SCAN_CACHE: dict[str, Any] = {"ts": 0.0, "data": None}
-_SCAN_TTL_SEC = 180.0
 
 
 def _ema(values: list[float], period: int) -> list[float | None]:
@@ -213,24 +213,62 @@ def _atr(bars: list[dict[str, Any]], period: int = 14) -> float:
     return round(sum(recent) / len(recent), 3)
 
 
+def _detect_candle_pattern(bars: list[dict[str, Any]], atr14: float) -> dict[str, Any]:
+    """Detect key short-term reversal / trap candlestick patterns on the latest bar."""
+    cur = bars[-1]
+    prev = bars[-2]
+    o, h, l, c = float(cur["open"]), float(cur["high"]), float(cur["low"]), float(cur["close"])
+    po, pc = float(prev["open"]), float(prev["close"])
+    body = abs(c - o)
+    upper_wick = h - max(o, c)
+    lower_wick = min(o, c) - l
+    rng = max(h - l, 1e-6)
+
+    if c < o and pc > po and o >= pc * 0.998 and c <= po * 1.002 and body > abs(pc - po) * 0.9:
+        return {"code": "BEAR_ENGULFING", "label": "Bearish Engulfing (Nhấn chìm giảm)", "tone": "rose", "is_bear": True}
+    if upper_wick >= max(body * 1.8, atr14 * 0.45) and upper_wick / rng >= 0.55 and c <= o * 1.005:
+        return {"code": "SHOOTING_STAR", "label": "Shooting Star / Rút đầu (Bẫy Bull-Trap)", "tone": "rose", "is_bear": True}
+    if c > o and pc < po and c >= po * 0.998 and o <= pc * 1.002 and body > abs(pc - po) * 0.9:
+        return {"code": "BULL_ENGULFING", "label": "Bullish Engulfing (Nhấn chìm tăng)", "tone": "emerald", "is_bear": False}
+    if lower_wick >= max(body * 1.7, atr14 * 0.4) and lower_wick / rng >= 0.52 and c >= o * 0.995:
+        return {"code": "HAMMER", "label": "Hammer / Rút chân hấp thụ cung", "tone": "emerald", "is_bear": False}
+    return {"code": "NONE", "label": "Nến trung tính", "tone": "amber", "is_bear": False}
+
+
+def _count_distribution_days(bars: list[dict[str, Any]], window: int = 15) -> int:
+    """Count O'Neil-style distribution days (close down > 1.0% on higher volume than prior session)."""
+    if len(bars) < 3:
+        return 0
+    sub = bars[-(window + 1):]
+    cnt = 0
+    for i in range(1, len(sub)):
+        pc = float(sub[i - 1]["close"])
+        cc = float(sub[i]["close"])
+        pv = float(sub[i - 1].get("volume") or 0.0)
+        cv = float(sub[i].get("volume") or 0.0)
+        if pc > 0 and ((cc / pc) - 1.0) <= -0.01 and cv > pv and cv > 0:
+            cnt += 1
+    return cnt
+
+
 def analyze_trading_bars(
     ticker: str,
     bars: list[dict[str, Any]],
     macro_score: float | None = None,
 ) -> dict[str, Any]:
-    """Pure quantitative multi-method short-term trading analysis on OHLCV bars."""
-    if not bars or len(bars) < 35:
-        return {"available": False, "ticker": ticker, "error": f"Không đủ dữ liệu nến (cần >= 35 phiên) cho {ticker}."}
+    """Pure quantitative multi-method short-term trading analysis with EMA 34/89/100/200 & Extreme Danger Radar."""
+    if not bars or len(bars) < 40:
+        return {"available": False, "ticker": ticker, "error": f"Không đủ dữ liệu nến (cần >= 40 phiên) cho {ticker}."}
 
     closes = [float(b["close"]) for b in bars]
     highs = [float(b["high"]) for b in bars]
     lows = [float(b["low"]) for b in bars]
-    opens = [float(b["open"]) for b in bars]
     vols = [float(b.get("volume") or 0.0) for b in bars]
 
-    ema9 = _ema(closes, 9)
-    ema20 = _ema(closes, 20)
-    ema50 = _ema(closes, 50)
+    ema34 = _ema(closes, 34)
+    ema89 = _ema(closes, 89)
+    ema100 = _ema(closes, 100)
+    ema200 = _ema(closes, 200)
     rsi14 = _rsi(closes, 14)
     bb_up, bb_mid, bb_lo = _bollinger(closes, 20, 2.0)
     macd_l, macd_s, macd_h = _macd(closes)
@@ -241,9 +279,11 @@ def analyze_trading_bars(
     pc = closes[-2]
     chg_1d = round(((c / pc) - 1.0) * 100.0, 2) if pc > 0 else 0.0
     chg_5d = round(((c / closes[-6]) - 1.0) * 100.0, 2) if len(closes) >= 6 and closes[-6] > 0 else 0.0
-    e9 = ema9[-1]
-    e20 = ema20[-1]
-    e50 = ema50[-1]
+
+    e34 = ema34[-1]
+    e89 = ema89[-1]
+    e100 = ema100[-1]
+    e200 = ema200[-1]
     r_now = rsi14[-1]
     b_up = bb_up[-1]
     b_lo = bb_lo[-1]
@@ -255,10 +295,48 @@ def analyze_trading_bars(
     v_avg = vol_ma20[-1] or (sum(vols[-20:]) / max(1, len(vols[-20:])))
     vol_ratio = round(v_now / v_avg, 2) if v_avg and v_avg > 0 else 1.0
 
-    # Swing support/resistance over last 20 sessions (excluding today for breakout check)
     prev20_high = max(highs[-21:-1]) if len(highs) >= 21 else max(highs[:-1])
+    prev20_low = min(lows[-21:-1]) if len(lows) >= 21 else min(lows[:-1])
     support_20 = min(lows[-20:])
     resist_20 = max(highs[-20:])
+
+    candle_pat = _detect_candle_pattern(bars, atr14)
+    dist_days_15 = _count_distribution_days(bars, 15)
+
+    def _dist_pct(ref: float | None) -> float | None:
+        if ref is None or ref <= 0:
+            return None
+        return round(((c / ref) - 1.0) * 100.0, 2)
+
+    ema_snapshot = {
+        "ema34": round(e34, 2) if e34 is not None else None,
+        "ema89": round(e89, 2) if e89 is not None else None,
+        "ema100": round(e100, 2) if e100 is not None else None,
+        "ema200": round(e200, 2) if e200 is not None else None,
+        "dist34_pct": _dist_pct(e34),
+        "dist89_pct": _dist_pct(e89),
+        "dist100_pct": _dist_pct(e100),
+        "dist200_pct": _dist_pct(e200),
+    }
+
+    # Determine EMA 34 / 89 / 100 / 200 wave stack
+    perfect_bull = bool(e34 and e89 and e100 and e200 and c > e34 > e89 and e89 >= e100 * 0.995 and e100 >= e200 * 0.995)
+    bull_wave = bool(e34 and (e89 is None or (c > e34 and e34 > e89)))
+    full_bear = bool(
+        e34 and c < e34
+        and (e89 is None or (c < e89 and e34 < e89))
+        and (e100 is None or c < e100)
+        and (e200 is None or c < e200)
+    )
+    if perfect_bull:
+        ema_stack_label = "PERFECT BULL (Giá > 34 > 89 > 100 > 200)"
+    elif bull_wave:
+        ema_stack_label = "SÓNG TĂNG (Giá > EMA34 > EMA89)"
+    elif full_bear:
+        ema_stack_label = "FULL BEAR (Dưới cả EMA 34/89/100/200)"
+    else:
+        ema_stack_label = "CHUYỂN PHA / GIẰNG CO EMA 34–89"
+    ema_snapshot["stack_label"] = ema_stack_label
 
     methods: list[dict[str, Any]] = []
     bull_count = 0
@@ -266,37 +344,41 @@ def analyze_trading_bars(
     total_pts = 0.0
     tags: list[str] = []
 
-    # 1. EMA Trend & Pullback (9/20/50)
-    if e9 and e20 and e50 and c > e20 and e9 > e20 and e20 >= e50:
+    # 1. Institutional EMA Wave Stack (34 / 89 / 100 / 200)
+    if perfect_bull or (e34 and e89 and c > e34 and e34 > e89):
         sig, tone, pts = "BUY", "emerald", 20.0
         bull_count += 1
-        reason = f"Cấu trúc tăng ngắn hạn chuẩn (Giá {c:.2f} > EMA20 {e20:.2f} > EMA50 {e50:.2f})."
-        if abs(c - e20) / e20 <= 0.02:
-            tags.append("PULLBACK_EMA20")
-            reason += " Đang test sát EMA20 — điểm kéo ngược đẹp."
-    elif e20 and e50 and c < e20 and e20 < e50:
-        sig, tone, pts = "SELL", "rose", 4.0
+        tags.append("EMA34_89_BULL")
+        reason = f"{ema_stack_label} — EMA34={e34:.2f}, EMA89={e89:.2f}" + (f", EMA200={e200:.2f}." if e200 else ".")
+        if e34 and abs(c - e34) / e34 <= 0.025:
+            tags.append("PULLBACK_EMA34")
+            reason += " Đang test sát EMA34 — vùng kéo ngược đẹp."
+        elif e89 and abs(c - e89) / e89 <= 0.025:
+            tags.append("PULLBACK_EMA89")
+            reason += " Đang tựa sát EMA89 — phòng tuyến trung hạn."
+    elif full_bear or (e34 and c < e34 and (e89 is None or e34 < e89)):
+        sig, tone, pts = "SELL", "rose", 3.0
         bear_count += 1
-        reason = f"Xu hướng ngắn hạn yếu (Giá {c:.2f} dưới cả EMA20 {e20:.2f} và EMA50 {e50:.2f})."
+        reason = f"{ema_stack_label} — Giá ({c:.2f}) nằm dưới EMA34 ({e34:.2f})" + (f" & EMA89 ({e89:.2f})." if e89 else ".")
     else:
         sig, tone, pts = "NEUTRAL", "amber", 11.0
-        reason = f"Đang đi ngang/chuyển pha quanh EMA20 ({e20 or 0:.2f}) & EMA50 ({e50 or 0:.2f})."
+        reason = f"Đang giằng co giữa EMA34 ({e34 or 0:.2f}) và EMA89 ({e89 or 0:.2f}) — chờ xác nhận hướng."
     total_pts += pts
-    methods.append({"id": "ema", "name": "EMA Trend (9/20/50)", "signal": sig, "tone": tone, "reason": reason})
+    methods.append({"id": "ema", "name": "EMA Sóng (34/89/100/200)", "signal": sig, "tone": tone, "reason": reason})
 
     # 2. MACD (12, 26, 9) Momentum
     if m_now is not None and ms_now is not None and mh_now is not None:
         if m_now > ms_now and (mh_prev is None or mh_now >= mh_prev):
             sig, tone, pts = "BUY", "emerald", 20.0
             bull_count += 1
-            reason = f"MACD ({m_now:.2f}) nằm trên Signal ({ms_now:.2f}), Histogram mở rộng dương (+{mh_now:.2f})."
+            reason = f"MACD ({m_now:.2f}) trên Signal ({ms_now:.2f}), Histogram mở rộng dương (+{mh_now:.2f})."
         elif m_now < ms_now and (mh_prev is None or mh_now <= mh_prev):
             sig, tone, pts = "SELL", "rose", 4.0
             bear_count += 1
-            reason = f"MACD ({m_now:.2f}) cắt xuống dưới Signal ({ms_now:.2f}), động lượng giảm."
+            reason = f"MACD ({m_now:.2f}) cắt xuống Signal ({ms_now:.2f}), động lượng suy yếu."
         else:
             sig, tone, pts = "NEUTRAL", "amber", 11.0
-            reason = f"MACD đang hội tụ/chờ xác nhận cắt ({m_now:.2f} vs Signal {ms_now:.2f})."
+            reason = f"MACD đang hội tụ/chờ xác nhận ({m_now:.2f} vs Signal {ms_now:.2f})."
     else:
         sig, tone, pts, reason = "NEUTRAL", "amber", 10.0, "Đang tích lũy dữ liệu MACD."
     total_pts += pts
@@ -310,16 +392,16 @@ def analyze_trading_bars(
         if 48.0 <= r_now <= 68.0 and (b_up is None or c <= b_up * 1.01):
             sig, tone, pts = "BUY", "emerald", 20.0
             bull_count += 1
-            reason = f"RSI(14)={r_now:.1f} nằm trong vùng động lượng khỏe (48–68), chưa quá mua."
+            reason = f"RSI(14)={r_now:.1f} trong vùng động lượng khỏe (48–68), chưa quá mua."
         elif r_now < 35.0 and (b_lo is None or c <= b_lo * 1.03) and chg_1d > -2.5:
             sig, tone, pts = "BUY", "emerald", 17.0
             bull_count += 1
             tags.append("OVERSOLD_RSI")
-            reason = f"RSI(14)={r_now:.1f} quá bán sát dải dưới BB ({b_lo or 0:.2f}) và đã chững đà rơi — tiềm năng hồi kỹ thuật T+."
+            reason = f"RSI(14)={r_now:.1f} quá bán sát dải dưới BB ({b_lo or 0:.2f}) và đã chững đà rơi — tiềm năng hồi T+."
         elif r_now < 35.0 and chg_1d <= -2.5:
-            sig, tone, pts = "SELL", "rose", 4.0
+            sig, tone, pts = "SELL", "rose", 3.0
             bear_count += 1
-            reason = f"RSI(14)={r_now:.1f} quá bán nhưng đang giảm mạnh ({chg_1d:.2f}%) — tránh bắt dao rơi!"
+            reason = f"RSI(14)={r_now:.1f} quá bán nhưng đang rơi mạnh ({chg_1d:.2f}%) — CẤM bắt dao rơi!"
         elif r_now > 72.0:
             sig, tone, pts = "SELL", "rose", 6.0
             bear_count += 1
@@ -327,7 +409,7 @@ def analyze_trading_bars(
         elif r_now < 45.0:
             sig, tone, pts = "SELL", "rose", 6.0
             bear_count += 1
-            reason = f"RSI(14)={r_now:.1f} suy yếu dưới 45, bên bán đang kiểm soát."
+            reason = f"RSI(14)={r_now:.1f} suy yếu dưới 45, bên bán kiểm soát."
         else:
             sig, tone, pts = "NEUTRAL", "amber", 12.0
             reason = f"RSI(14)={r_now:.1f} trung tính (45–48)."
@@ -336,34 +418,31 @@ def analyze_trading_bars(
     total_pts += pts
     methods.append({"id": "rsi_bb", "name": "RSI(14) & Bollinger Bands", "signal": sig, "tone": tone, "reason": reason})
 
-    # 4. Volume Surge & Price Action (Breakout / Pinbar)
-    body = abs(c - opens[-1])
-    lower_wick = min(c, opens[-1]) - lows[-1]
+    # 4. Volume Surge, Distribution Days & Candlestick Patterns
     is_breakout = c > prev20_high and vol_ratio >= 1.25
-    is_pinbar = lower_wick >= max(body * 1.6, atr14 * 0.4) and c >= opens[-1] * 0.995
     if is_breakout:
         sig, tone, pts = "BUY", "emerald", 20.0
         bull_count += 1
         tags.append("BREAKOUT_20D")
-        reason = f"Breakout vượt đỉnh 20 phiên ({prev20_high:.2f}) kèm Volume bùng nổ {vol_ratio:.2f}x MA20!"
-    elif vol_ratio >= 1.4 and chg_1d > 0.5:
+        reason = f"Breakout vượt đỉnh 20p ({prev20_high:.2f}) kèm Vol {vol_ratio:.2f}x MA20 · {candle_pat['label']}."
+    elif vol_ratio >= 1.4 and chg_1d > 0.5 and not candle_pat["is_bear"]:
         sig, tone, pts = "BUY", "emerald", 18.0
         bull_count += 1
         tags.append("VOL_SURGE")
-        reason = f"Dòng tiền lớn nhập cuộc: tăng +{chg_1d:.2f}% với Volume {vol_ratio:.2f}x bình quân 20 phiên."
-    elif is_pinbar:
+        reason = f"Dòng tiền lớn nhập cuộc (+{chg_1d:.2f}%, Vol {vol_ratio:.2f}x MA20) · {candle_pat['label']}."
+    elif candle_pat["code"] in ("HAMMER", "BULL_ENGULFING"):
         sig, tone, pts = "BUY", "emerald", 16.0
         bull_count += 1
-        reason = f"Nến rút chân hấp thụ cung (Pinbar/Hammer) quanh hỗ trợ, Vol {vol_ratio:.2f}x MA20."
-    elif vol_ratio >= 1.4 and chg_1d < -1.0:
+        reason = f"{candle_pat['label']} (Vol {vol_ratio:.2f}x MA20 · {dist_days_15} phiên phân phối/15p)."
+    elif (vol_ratio >= 1.4 and chg_1d < -1.0) or candle_pat["is_bear"] or dist_days_15 >= 4:
         sig, tone, pts = "SELL", "rose", 3.0
         bear_count += 1
-        reason = f"Áp lực phân phối/xả mạnh: giảm {chg_1d:.2f}% kèm Volume lớn {vol_ratio:.2f}x MA20."
+        reason = f"Áp lực bán/phân phối: {candle_pat['label']} · Vol {vol_ratio:.2f}x · {dist_days_15} phiên phân phối/15p."
     else:
         sig, tone, pts = "NEUTRAL", "amber", 11.0
-        reason = f"Thanh khoản bình thường ({vol_ratio:.2f}x MA20), chưa có nến bứt phá rõ."
+        reason = f"Thanh khoản bình thường ({vol_ratio:.2f}x MA20 · {dist_days_15} phiên phân phối/15p)."
     total_pts += pts
-    methods.append({"id": "vol_pa", "name": "Volume & Price Action", "signal": sig, "tone": tone, "reason": reason})
+    methods.append({"id": "vol_pa", "name": "Volume · Phân phối & Nến", "signal": sig, "tone": tone, "reason": reason})
 
     # 5. Structure / Support-Resistance & Risk:Reward
     entry = round(c, 2)
@@ -379,24 +458,90 @@ def analyze_trading_bars(
     rr_ratio = round((tp1 - entry) / risk, 2) if risk > 0 else 1.0
 
     dist_to_sup = round(((c / support_20) - 1.0) * 100.0, 2) if support_20 > 0 else 5.0
-    in_breakdown = (e20 is not None and c < e20 and chg_1d <= -2.0)
+    in_breakdown = bool((e34 is not None and c < e34 and chg_1d <= -2.0) or c < prev20_low)
     if rr_ratio >= 1.8 and dist_to_sup <= 8.0 and not in_breakdown:
         sig, tone, pts = "BUY", "emerald", 20.0
         bull_count += 1
         reason = f"Tỷ lệ R:R hấp dẫn ({rr_ratio:.1f}:1), cách hỗ trợ 20p ({support_20:.2f}) chỉ +{dist_to_sup:.1f}%."
     elif in_breakdown or rr_ratio < 1.2 or dist_to_sup > 14.0:
-        sig, tone, pts = "SELL", "rose", 5.0
+        sig, tone, pts = "SELL", "rose", 4.0
         bear_count += 1
-        reason = f"Giá đang phá đáy/đè giá dưới EMA20 hoặc R:R kém ({rr_ratio:.1f}:1) — không bắt đáy sớm."
+        reason = f"Đang thủng đáy/đè giá dưới EMA34 hoặc R:R kém ({rr_ratio:.1f}:1) — không bắt đáy sớm."
     else:
         sig, tone, pts = "NEUTRAL", "amber", 12.0
         reason = f"Hỗ trợ {support_20:.2f} · Kháng cự {resist_20:.2f} · R:R={rr_ratio:.1f}:1 (ATR14={atr14:.2f})."
     total_pts += pts
     methods.append({"id": "rr_sr", "name": "Hỗ trợ/Kháng cự & ATR R:R", "signal": sig, "tone": tone, "reason": reason})
 
-    score = round(min(100.0, max(0.0, total_pts)), 1)
+    # ── 6-Flag Extreme Danger / Crash Radar (Nhận biết tình hình CỰC XẤU) ──
+    danger_flags: list[dict[str, str]] = []
+    if full_bear:
+        danger_flags.append({
+            "code": "FULL_BEAR_EMA",
+            "title": "Gãy toàn bộ phòng tuyến EMA 34/89/100/200",
+            "detail": f"Giá ({c:.2f}) nằm dưới tất cả các đường EMA chủ chốt — cấu trúc Gấu toàn phần.",
+        })
+    if (chg_1d <= -3.0 and vol_ratio >= 1.5) or dist_days_15 >= 4:
+        danger_flags.append({
+            "code": "HEAVY_DISTRIBUTION",
+            "title": f"Xả phân phối mạnh ({dist_days_15} phiên phân phối/15p)",
+            "detail": f"Phiên gần nhất {chg_1d:+.2f}% với Vol {vol_ratio:.2f}x MA20 — dòng tiền lớn đang rút ra.",
+        })
+    if c < prev20_low:
+        danger_flags.append({
+            "code": "BREAKDOWN_20D",
+            "title": f"Thủng đáy 20 phiên ({prev20_low:.2f})",
+            "detail": "Phá vỡ vùng hỗ trợ ngắn hạn, dễ kích hoạt lệnh cắt lỗ và bán giải chấp dây chuyền.",
+        })
+    if m_now is not None and ms_now is not None and m_now < 0 and m_now < ms_now and r_now is not None and r_now < 40.0:
+        danger_flags.append({
+            "code": "BEAR_MOMENTUM",
+            "title": f"Động lượng lao dốc (MACD<0 · RSI {r_now:.1f})",
+            "detail": "Đà giảm đang gia tốc, mọi nhịp nảy nhẹ trong phiên đều rất dễ là Bull-Trap.",
+        })
+    if candle_pat["is_bear"] and vol_ratio >= 1.25:
+        danger_flags.append({
+            "code": "BEAR_CANDLE_TRAP",
+            "title": f"Mẫu hình nến xấu: {candle_pat['label']}",
+            "detail": f"Áp lực bán chủ động đè ngược kèm thanh khoản cao ({vol_ratio:.2f}x MA20).",
+        })
+    if macro_score is not None and macro_score < 35.0:
+        danger_flags.append({
+            "code": "MACRO_RED_RESONANCE",
+            "title": f"Cộng hưởng Vĩ mô Báo Đỏ ({macro_score:.0f}/100)",
+            "detail": "Rủi ro vĩ mô/tỷ giá/lãi suất đang ở vùng nguy hiểm, xác suất gãy sóng ngắn hạn rất cao.",
+        })
 
-    if bull_count >= 4 and score >= 75:
+    d_cnt = len(danger_flags)
+    is_extreme = d_cnt >= 3
+    if is_extreme:
+        tags.append("EXTREME_DANGER")
+        danger_level, danger_tone = "CRITICAL", "rose"
+        danger_headline = f"🔴 BÁO ĐỘNG CỰC XẤU ({d_cnt}/6 CỜ ĐỎ) — ĐỨNG NGOÀI, CẤM BẮT ĐÁY & CẤM MARGIN!"
+    elif d_cnt == 2:
+        danger_level, danger_tone = "WARNING", "amber"
+        danger_headline = f"🟠 CẢNH BÁO RỦI RO CAO ({d_cnt}/6 CỜ ĐỎ) — HẠ TỶ TRỌNG, KHÔNG MUA ĐUỔI"
+    else:
+        danger_level, danger_tone = "SAFE", "emerald"
+        danger_headline = f"🟢 CHƯA CÓ DẤU HIỆU SẬP NẶNG ({d_cnt}/6 CỜ ĐỎ)"
+
+    extreme_danger = {
+        "active": is_extreme,
+        "level": danger_level,
+        "tone": danger_tone,
+        "flags_count": d_cnt,
+        "total_flags": 6,
+        "headline": danger_headline,
+        "flags": danger_flags,
+        "clear_condition": (
+            f"Chỉ giải trừ báo động khi giá ngừng tạo đáy thấp hơn trong 3 phiên liên tiếp và đóng cửa vượt lại EMA34 ({e34 or 0:.2f})."
+        ),
+    }
+
+    score = round(min(100.0, max(0.0, total_pts)), 1)
+    if is_extreme:
+        action, action_tone = "🛑 CỰC XẤU · CẤM BẮT ĐÁY", "rose"
+    elif bull_count >= 4 and score >= 75:
         action, action_tone = "MUA MẠNH (HỘI TỤ CAO)", "emerald"
     elif bull_count >= 3 and score >= 62:
         action, action_tone = "CANH MUA T+ (ĐỒNG THUẬN)", "emerald"
@@ -412,7 +557,6 @@ def analyze_trading_bars(
             "tuyệt đối không dùng margin và cắt lỗ kỷ luật nếu gãy Stop-Loss."
         )
 
-    # Return last 120 bars with indicator series for Candlestick multi-pane chart
     win = min(120, len(bars))
     chart_bars = []
     start_i = len(bars) - win
@@ -425,9 +569,10 @@ def analyze_trading_bars(
             "low": round(float(b["low"]), 2),
             "close": round(float(b["close"]), 2),
             "volume": round(float(b.get("volume") or 0.0)),
-            "ema9": ema9[i],
-            "ema20": ema20[i],
-            "ema50": ema50[i],
+            "ema34": ema34[i],
+            "ema89": ema89[i],
+            "ema100": ema100[i],
+            "ema200": ema200[i],
             "bb_up": bb_up[i],
             "bb_lo": bb_lo[i],
             "rsi14": rsi14[i],
@@ -449,7 +594,11 @@ def analyze_trading_bars(
             "rsi14": r_now,
             "atr14": atr14,
             "bb_width_pct": bb_width_pct,
+            "distribution_days_15": dist_days_15,
+            "candle_pattern": candle_pat,
         },
+        "emas": ema_snapshot,
+        "extreme_danger": extreme_danger,
         "confluence": {
             "score": score,
             "bull_count": bull_count,
@@ -478,9 +627,9 @@ def analyze_trading_bars(
 
 
 def analyze_trading_ticker(ticker: str, macro_score: float | None = None) -> dict[str, Any]:
-    """Fetch live OHLCV bars and run 5-method short-term confluence analysis for any VN ticker."""
+    """Fetch live OHLCV bars (460 calendar days for accurate EMA 200) and run 5-method analysis."""
     tk = validate_ticker(ticker)
-    bars = fetch_ohlcv_bars(tk, days=260)
+    bars = fetch_ohlcv_bars(tk, days=460)
     return analyze_trading_bars(tk, bars, macro_score=macro_score)
 
 
@@ -488,7 +637,7 @@ def scan_trading_universe(
     macro_score: float | None = None,
     force: bool = False,
 ) -> dict[str, Any]:
-    """Scan the liquid Vietnam stock universe in parallel and rank by multi-method confluence."""
+    """Scan 20 liquid Vietnam stocks in parallel and rank by multi-method confluence & danger flags."""
     now = time.time()
     with _SCAN_LOCK:
         if not force and _SCAN_CACHE["data"] and (now - _SCAN_CACHE["ts"]) < _SCAN_TTL_SEC:
@@ -508,6 +657,10 @@ def scan_trading_universe(
                 "chg_5d_pct": res["price"]["chg_5d_pct"],
                 "vol_ratio": res["price"]["vol_ratio"],
                 "rsi14": res["price"]["rsi14"],
+                "dist_days_15": res["price"]["distribution_days_15"],
+                "ema_stack": res["emas"]["stack_label"],
+                "danger_active": res["extreme_danger"]["active"],
+                "danger_flags": res["extreme_danger"]["flags_count"],
                 "score": res["confluence"]["score"],
                 "bull_count": res["confluence"]["bull_count"],
                 "total_methods": res["confluence"]["total_methods"],
@@ -543,6 +696,7 @@ def scan_trading_universe(
         "macro_score": macro_score,
         "count": len(items),
         "strong_count": sum(1 for x in items if x["bull_count"] >= 3),
+        "danger_count": sum(1 for x in items if x["danger_active"]),
         "items": items,
     }
     with _SCAN_LOCK:

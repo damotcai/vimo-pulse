@@ -4135,16 +4135,22 @@ def build_dashboard(force: bool = False, mode: str = "smart", user_check: bool =
     payload["strategy"] = compute_investment_strategy(payload)
     payload["briefing"] = generate_morning_briefing(payload)
 
-    # Record daily Macro Compass score into SQLite/Turso history (1 row per VN date)
+    # Record daily Macro Compass score + Geopolitics & Commercial Bank 12M Rate into SQLite/Turso history
     try:
         st_obj = payload.get("strategy") or {}
+        today_ymd = _now_vn().strftime("%Y-%m-%d")
         vni_c = ((vn_mkt.get("indices") or {}).get("VNINDEX") or {}).get("close")
         macro_db.record_macro_score(
-            date_ymd=_now_vn().strftime("%Y-%m-%d"),
+            date_ymd=today_ymd,
             total_score=float(st_obj.get("total_score") or 50),
             vni_close=float(vni_c) if vni_c else None,
             stance=str((st_obj.get("stance") or {}).get("short") or ""),
         )
+        if geo.get("available") and geo.get("score") is not None:
+            macro_db.upsert_series_points("geo:score", [{"date": today_ymd, "score": geo["score"], "severity": geo.get("severity")}], date_key="date")
+        cb_sum = ((vn_bank_sector_rates.get("commercial_banks") or {}).get("summary") or {})
+        if cb_sum.get("tmcp_avg_12m") is not None:
+            macro_db.upsert_series_points("vn_bank:avg_12m", [{"date": today_ymd, "big4": cb_sum.get("big4_avg_12m"), "tmcp": cb_sum.get("tmcp_avg_12m"), "above6": cb_sum.get("banks_above_6pct_count")}], date_key="date")
     except Exception as exc:
         logger.debug("record_macro_score skipped: %s", exc)
 

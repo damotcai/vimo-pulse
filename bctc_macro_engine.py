@@ -1587,6 +1587,61 @@ def _compute_piotroski_f_score(is_y, bs_y, cf_y) -> dict[str, Any]:
     }
 
 
+def _compute_beneish_m_score(is_y: list[dict[str, Any]], bs_y: list[dict[str, Any]], cf_y: list[dict[str, Any]]) -> dict[str, Any]:
+    """8-variable Beneish M-Score (> -1.78 flags elevated probability of earnings manipulation)."""
+    if len(is_y) < 2 or len(bs_y) < 2:
+        return {"score": None, "flagged": False, "label": "Chưa đủ 2 năm BCTC"}
+    is1, is0 = is_y[-1], is_y[-2]
+    bs1, bs0 = bs_y[-1], bs_y[-2]
+    cf1 = cf_y[-1] if cf_y else {}
+
+    rev1, rev0 = _num(is1.get("isa3")), _num(is0.get("isa3"))
+    ta1, ta0 = _num(bs1.get("bsa53")), _num(bs0.get("bsa53"))
+    if rev1 <= 0 or rev0 <= 0 or ta1 <= 0 or ta0 <= 0:
+        return {"score": None, "flagged": False, "label": "Không áp dụng"}
+
+    rec1, rec0 = _num(bs1.get("bsa8")), _num(bs0.get("bsa8"))
+    gp1, gp0 = _num(is1.get("isa5")), _num(is0.get("isa5"))
+    ca1, ca0 = _num(bs1.get("bsa1")), _num(bs0.get("bsa1"))
+    ppe1, ppe0 = _num(bs1.get("bsa29")), _num(bs0.get("bsa29"))
+    sga1 = abs(_num(is1.get("isa9"))) + abs(_num(is1.get("isa10")))
+    sga0 = abs(_num(is0.get("isa9"))) + abs(_num(is0.get("isa10")))
+    tl1, tl0 = _num(bs1.get("bsa54")), _num(bs0.get("bsa54"))
+    ni1 = _num(is1.get("isa20"))
+    ocf1 = _num(cf1.get("cfa18"))
+
+    dsri = _clamp(_safe_div(rec1 / rev1, max(1e-6, rec0 / rev0), 1.0) or 1.0, 0.3, 3.5)
+    gm1, gm0 = gp1 / rev1, gp0 / rev0
+    gmi = _clamp(_safe_div(gm0, max(1e-6, gm1), 1.0) or 1.0, 0.4, 3.0) if (gm1 > 0 and gm0 > 0) else 1.0
+    aq1 = max(0.0, 1.0 - (ca1 + ppe1) / ta1)
+    aq0 = max(0.0, 1.0 - (ca0 + ppe0) / ta0)
+    aqi = _clamp(_safe_div(aq1, max(1e-4, aq0), 1.0) or 1.0, 0.4, 3.0) if aq0 > 0.01 else 1.0
+    sgi = _clamp(rev1 / rev0, 0.4, 3.0)
+    depi = 1.0
+    sgai = _clamp(_safe_div(sga1 / rev1, max(1e-6, sga0 / rev0), 1.0) or 1.0, 0.4, 2.5) if sga0 > 0 else 1.0
+    lvgi = _clamp(_safe_div(tl1 / ta1, max(1e-6, tl0 / ta0), 1.0) or 1.0, 0.4, 2.5) if tl0 > 0 else 1.0
+    tata = _clamp((ni1 - ocf1) / ta1, -0.5, 0.5)
+
+    m = (
+        -4.84
+        + 0.92 * dsri
+        + 0.528 * gmi
+        + 0.404 * aqi
+        + 0.892 * sgi
+        + 0.115 * depi
+        - 0.172 * sgai
+        + 4.679 * tata
+        - 0.327 * lvgi
+    )
+    m_round = round(m, 2)
+    flagged = m_round > -1.78
+    return {
+        "score": m_round,
+        "flagged": flagged,
+        "label": "Cảnh báo xào nấu (> -1.78)" if flagged else "Vùng an toàn (≤ -1.78)",
+    }
+
+
 def _compute_altman_z_score(is_row, bs_row, market_cap: float) -> dict[str, Any]:
     ta, tl = _num(bs_row.get("bsa53")), _num(bs_row.get("bsa54"))
     if ta <= 0 or tl <= 0:
@@ -2361,12 +2416,170 @@ def analyze_company_with_macro(
         },
     }
 
-    # Accounting Forensics — detect potential earnings manipulation / paper profits
+    # Accounting Forensics — Core Operating Profit vs One-Off Asset/Real-Estate Sales & Fraud Red Flags
     forensic_checks: list[dict[str, Any]] = []
     red_flags = 0
     warn_flags = 0
+    profit_breakdown: dict[str, Any] | None = None
 
     if report_model == "CORPORATE":
+        gp_f = _sum_ttm(is_q, "isa5") or _num(latest_is_y.get("isa5"))
+        sell_f = abs(_sum_ttm(is_q, "isa9") or _num(latest_is_y.get("isa9")))
+        admin_f = abs(_sum_ttm(is_q, "isa10") or _num(latest_is_y.get("isa10")))
+        fin_rev_f = _sum_ttm(is_q, "isa6") or _num(latest_is_y.get("isa6"))
+        fin_exp_f = abs(_sum_ttm(is_q, "isa7") or _num(latest_is_y.get("isa7")))
+        other_net_f = _sum_ttm(is_q, "isa14") or _num(latest_is_y.get("isa14"))
+        pbt_f = _sum_ttm(is_q, "isa16") or _num(latest_is_y.get("isa16"))
+
+        core_op_f = gp_f - sell_f - admin_f
+        fin_net_f = fin_rev_f - fin_exp_f
+        non_core_pos = max(0.0, other_net_f) + max(0.0, fin_net_f)
+
+        core_share_pct = round((core_op_f / pbt_f) * 100.0, 1) if pbt_f > 0 else None
+        other_share_pct = round((other_net_f / pbt_f) * 100.0, 1) if pbt_f > 0 else None
+        fin_share_pct = round((max(0.0, fin_net_f) / pbt_f) * 100.0, 1) if pbt_f > 0 else None
+        non_core_share_pct = round((non_core_pos / pbt_f) * 100.0, 1) if pbt_f > 0 else None
+
+        # Core P/E (stripping out one-off asset/real-estate sales & net financial windfalls)
+        core_npat_est = core_op_f * 0.80 if core_op_f > 0 else 0.0
+        core_pe = round(market_cap / core_npat_est, 1) if (market_cap > 0 and core_npat_est > 0) else None
+
+        profit_breakdown = {
+            "core_op_bn": round(core_op_f / 1e9, 1),
+            "fin_net_bn": round(fin_net_f / 1e9, 1),
+            "other_net_bn": round(other_net_f / 1e9, 1),
+            "pbt_bn": round(pbt_f / 1e9, 1),
+            "core_share_pct": core_share_pct,
+            "other_share_pct": other_share_pct,
+            "fin_share_pct": fin_share_pct,
+            "non_core_share_pct": non_core_share_pct,
+            "reported_pe": round(pe_now, 1) if pe_now else None,
+            "core_pe": core_pe,
+        }
+
+        # Check 1: Core SXKD vs One-off Asset / Real-Estate Sales
+        if pbt_f > 0 and core_op_f <= 0:
+            forensic_checks.append({
+                "name": "Bóc tách Lợi nhuận Cốt lõi vs Bán tài sản",
+                "value": f"SXKD LỖ ({core_op_f/1e9:+,.0f} tỷ)",
+                "tone": "rose",
+                "detail": f"CẢNH BÁO ĐỎ: Hoạt động SXKD chính đang LỖ ({core_op_f/1e9:+,.0f} tỷ), toàn bộ lãi trước thuế ({pbt_f/1e9:+,.0f} tỷ) đến từ bán tài sản/BĐS ({other_net_f/1e9:+,.0f} tỷ) hoặc tài chính ({fin_net_f/1e9:+,.0f} tỷ) — KHÔNG bền vững!",
+            })
+            red_flags += 2
+        elif other_share_pct is not None and other_share_pct >= 20.0:
+            forensic_checks.append({
+                "name": "Bóc tách Lợi nhuận Cốt lõi vs Bán tài sản",
+                "value": f"Thu nhập khác {other_share_pct:.0f}% LNTT",
+                "tone": "rose",
+                "detail": f"Lợi nhuận bất thường từ thanh lý tài sản / bán BĐS chiếm {other_share_pct:.1f}% LNTT ({other_net_f/1e9:+,.0f} tỷ). P/E báo cáo ({pe_now or 0:.1f}x) bị méo rẻ ảo so với P/E Cốt lõi ({core_pe or 0:.1f}x)!",
+            })
+            red_flags += 1
+        elif non_core_share_pct is not None and non_core_share_pct >= 35.0:
+            forensic_checks.append({
+                "name": "Bóc tách Lợi nhuận Cốt lõi vs Ngoài cốt lõi",
+                "value": f"Cốt lõi {core_share_pct or 0:.0f}% · Ngoài {non_core_share_pct:.0f}%",
+                "tone": "amber",
+                "detail": f"Lợi nhuận ngoài SXKD (tài chính {fin_net_f/1e9:+,.0f} tỷ + thu nhập khác {other_net_f/1e9:+,.0f} tỷ) chiếm {non_core_share_pct:.1f}% LNTT — cần soi thuyết minh xem có phải bán công ty con/đất 1 lần không.",
+            })
+            warn_flags += 1
+        else:
+            forensic_checks.append({
+                "name": "Lợi nhuận Cốt lõi SXKD (Core Profit)",
+                "value": f"Cốt lõi {min(100.0, core_share_pct or 0):.0f}% LNTT",
+                "tone": "emerald",
+                "detail": f"Lợi nhuận chủ yếu đến từ SXKD cốt lõi ({core_op_f/1e9:,.0f} tỷ), thu nhập khác chỉ {other_net_f/1e9:+,.0f} tỷ — chất lượng tăng trưởng bền vững.",
+            })
+
+        # Check 2: Receivables & Related-Party Lending (Fraud / Fake Revenue check)
+        rec_st = _num(latest_bs.get("bsa8"))
+        rec_lt = _num(latest_bs.get("bsa24"))
+        rec_other_loans = _num(latest_bs.get("bsa13")) + _num(latest_bs.get("bsa159")) + _num(latest_bs.get("bsa162")) + _num(latest_bs.get("bsa27"))
+        tot_rec = rec_st + rec_lt
+        rec_ta_pct = round((tot_rec / total_assets) * 100.0, 1) if total_assets > 0 else 0.0
+        other_rec_pct = round((rec_other_loans / total_assets) * 100.0, 1) if total_assets > 0 else 0.0
+        if rec_ta_pct >= 35.0 or other_rec_pct >= 15.0:
+            forensic_checks.append({
+                "name": "Soi Phải thu & Cho vay sân sau",
+                "value": f"Phải thu {rec_ta_pct:.1f}% TS (Khác {other_rec_pct:.1f}%)",
+                "tone": "rose",
+                "detail": "Tỷ trọng khoản phải thu / cho vay khác quá cao so với Tổng tài sản — rủi ro ghi nhận doanh thu ảo chưa thu tiền hoặc chuyển vốn cho bên liên quan!",
+            })
+            red_flags += 1
+        elif rec_ta_pct >= 22.0:
+            forensic_checks.append({
+                "name": "Soi Phải thu & Cho vay ngoài",
+                "value": f"Phải thu {rec_ta_pct:.1f}% TS",
+                "tone": "amber",
+                "detail": "Khoản phải thu ở mức trung bình khá — cần theo dõi tốc độ thu hồi công nợ các quý tới.",
+            })
+            warn_flags += 1
+        else:
+            forensic_checks.append({
+                "name": "Soi Phải thu & Công nợ",
+                "value": f"Phải thu {rec_ta_pct:.1f}% TS",
+                "tone": "emerald",
+                "detail": "Tỷ trọng khoản phải thu thấp, ít rủi ro bị chiếm dụng vốn hoặc ghi nhận doanh thu ảo.",
+            })
+
+        # Check 3: Inventory Bloat
+        inv_now = _num(latest_bs.get("bsa15"))
+        inv_ta_pct = round((inv_now / total_assets) * 100.0, 1) if total_assets > 0 else 0.0
+        if inv_ta_pct >= 42.0 and sector_code not in ("REAL_ESTATE",):
+            forensic_checks.append({
+                "name": "Tồn kho / Tổng tài sản",
+                "value": f"{inv_ta_pct:.1f}% TS",
+                "tone": "amber",
+                "detail": "Hàng tồn kho chiếm tỷ trọng rất lớn — cần kiểm tra nguy cơ ứ đọng hàng hoặc thiếu trích lập dự phòng giảm giá.",
+            })
+            warn_flags += 1
+
+        # Check 4: Beneish M-Score (8-variable earnings manipulation detector)
+        beneish = _compute_beneish_m_score(is_y, bs_y, cf_y)
+        if beneish.get("score") is not None:
+            if beneish["flagged"]:
+                forensic_checks.append({
+                    "name": "Beneish M-Score (Phát hiện xào nấu)",
+                    "value": f"M = {beneish['score']:.2f}",
+                    "tone": "rose",
+                    "detail": f"M-Score = {beneish['score']:.2f} (> -1.78): Dấu hiệu thống kê cảnh báo rủi ro điều chỉnh/làm đẹp lợi nhuận — cần soi kỹ thuyết minh.",
+                })
+                red_flags += 1
+            else:
+                forensic_checks.append({
+                    "name": "Beneish M-Score (Phát hiện xào nấu)",
+                    "value": f"M = {beneish['score']:.2f}",
+                    "tone": "emerald",
+                    "detail": f"M-Score = {beneish['score']:.2f} (≤ -1.78): Nằm trong vùng an toàn chuẩn kiểm toán, chưa thấy dấu hiệu thao túng lợi nhuận.",
+                })
+
+        # Check 5: Window-Dressing Cash Yield (Fake Year-End Cash Check)
+        cash_bal = _num(latest_bs.get("bsa2")) + _num(latest_bs.get("bsa5"))
+        cash_ta_pct = (cash_bal / total_assets) * 100.0 if total_assets > 0 else 0.0
+        if cash_bal > 0 and cash_ta_pct >= 15.0 and fin_rev_f >= 0:
+            cash_yield_pct = round((fin_rev_f / cash_bal) * 100.0, 2)
+            if cash_yield_pct < 2.0:
+                forensic_checks.append({
+                    "name": "Soi Tiền mặt ảo cuối kỳ (Cash Yield)",
+                    "value": f"Lãi/Tiền {cash_yield_pct:.1f}%/năm",
+                    "tone": "amber",
+                    "detail": f"Tiền & tiền gửi chiếm {cash_ta_pct:.0f}% TS ({cash_bal/1e9:,.0f} tỷ) nhưng tỷ suất doanh thu tài chính chỉ {cash_yield_pct:.1f}% (<2%) — cần kiểm tra nguy cơ xoay tiền chốt sổ cuối kỳ (Window Dressing).",
+                })
+                warn_flags += 1
+
+        # Check 6: Days Sales Outstanding (DSO — Vòng quay công nợ)
+        dso_now = round((rec_st / rev_ttm) * 365.0, 0) if (rev_ttm > 0 and rec_st > 0) else None
+        if dso_now is not None and dso_now >= 95:
+            forensic_checks.append({
+                "name": "Số ngày thu tiền khách hàng (DSO)",
+                "value": f"{int(dso_now)} ngày",
+                "tone": "amber" if dso_now < 140 else "rose",
+                "detail": f"Doanh nghiệp mất bình quân {int(dso_now)} ngày mới thu được tiền hàng — lưu ý rủi ro bán chịu kéo dài hoặc khách hàng chậm trả.",
+            })
+            if dso_now >= 140:
+                red_flags += 1
+            else:
+                warn_flags += 1
+
         ocf_npat = (ocf_ttm / npat_ttm) if (npat_ttm and npat_ttm > 0) else None
         if ocf_npat is None:
             forensic_checks.append({
@@ -2470,12 +2683,22 @@ def analyze_company_with_macro(
     else:
         trust_level, trust_tone = "ĐỘ TIN CẬY CAO · SỐ LIỆU SẠCH", "emerald"
 
+    is_audited_period = (not is_q) or (is_q[-1].get("lengthReport") in (2, 4))
+    audit_status = f"{latest_period} · Đã soát xét/Kiểm toán" if is_audited_period else f"{latest_period} · Tự lập (chưa kiểm toán)"
+    beneish_val = _compute_beneish_m_score(is_y, bs_y, cf_y) if report_model == "CORPORATE" else {"score": None, "flagged": False, "label": "N/A (Bank/CK)"}
+
     forensics = {
         "trust_level": trust_level,
         "trust_tone": trust_tone,
         "red_flags": red_flags,
         "warn_flags": warn_flags,
-        "note": "Số liệu BCTC luôn có độ trễ và có thể bị làm đẹp ngắn hạn — hãy luôn đối chiếu Tiền mặt thật (OCF) với Lợi nhuận và kiểm tra kiểm toán bán niên/năm.",
+        "audit_status": audit_status,
+        "beneish_m_score": beneish_val.get("score"),
+        "beneish_flagged": beneish_val.get("flagged", False),
+        "piotroski_score": piotroski.get("score"),
+        "altman_z_score": altman.get("score"),
+        "profit_breakdown": profit_breakdown,
+        "note": "Số liệu BCTC có thể bị làm đẹp ngắn hạn (bán tài sản/BĐS 1 lần, ghi nhận phải thu ảo, xoay tiền cuối kỳ) — luôn đối chiếu Lợi nhuận Cốt lõi SXKD, Beneish M-Score, Phải thu và Tiền mặt thật (OCF).",
         "checks": forensic_checks,
     }
 
