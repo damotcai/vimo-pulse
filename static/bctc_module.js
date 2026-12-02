@@ -834,6 +834,24 @@
         })
         .join("");
 
+      const pb = fn.profit_breakdown || null;
+      const pbHtml = pb
+        ? `<div class="bctc-pb-bar">
+            <div class="bctc-pb-item"><span>Lợi nhuận Cốt lõi SXKD</span><strong class="mono ${pb.core_op_bn > 0 ? "up" : "down"}">${pb.core_op_bn.toLocaleString("vi-VN")} tỷ ${pb.core_share_pct !== null ? `(${pb.core_share_pct}%)` : ""}</strong></div>
+            <div class="bctc-pb-item"><span>Tài chính ròng</span><strong class="mono">${pb.fin_net_bn >= 0 ? "+" : ""}${pb.fin_net_bn.toLocaleString("vi-VN")} tỷ</strong></div>
+            <div class="bctc-pb-item"><span>Thu nhập khác (Bán TS/BĐS)</span><strong class="mono ${(pb.other_share_pct || 0) >= 20 ? "down" : ""}">${pb.other_net_bn >= 0 ? "+" : ""}${pb.other_net_bn.toLocaleString("vi-VN")} tỷ ${pb.other_share_pct !== null ? `(${pb.other_share_pct}%)` : ""}</strong></div>
+            <div class="bctc-pb-item"><span>P/E Báo cáo vs P/E Cốt lõi</span><strong class="mono">${pb.reported_pe ? pb.reported_pe + "x" : "—"} vs ${pb.core_pe ? pb.core_pe + "x" : "N/A"}</strong></div>
+          </div>`
+        : "";
+
+      const auditBadges = `
+        <div class="vrs-filter-row" style="margin-bottom:8px">
+          ${fn.audit_status ? `<span class="mm-chip">📋 Kỳ BC: <strong>${esc(fn.audit_status)}</strong></span>` : ""}
+          ${fn.beneish_m_score !== null && fn.beneish_m_score !== undefined ? `<span class="mm-chip ${fn.beneish_flagged ? "bad" : "good"}">Beneish M-Score: <strong class="mono">${esc(fn.beneish_m_score)}</strong></span>` : ""}
+          ${fn.piotroski_score !== null && fn.piotroski_score !== undefined ? `<span class="mm-chip ${fn.piotroski_score >= 6 ? "good" : fn.piotroski_score <= 3 ? "bad" : "warn"}">Piotroski F: <strong class="mono">${esc(fn.piotroski_score)}/9</strong></span>` : ""}
+          ${fn.altman_z_score !== null && fn.altman_z_score !== undefined ? `<span class="mm-chip ${fn.altman_z_score >= 2.99 ? "good" : fn.altman_z_score < 1.81 ? "bad" : "warn"}">Altman Z: <strong class="mono">${esc(fn.altman_z_score)}</strong></span>` : ""}
+        </div>`;
+
       mount3.innerHTML = `
         <div class="bctc-val3-grid">
           ${pillCard(
@@ -852,11 +870,13 @@
             ? `<div class="bctc-forensics-box tone-${fTone}">
                 <div class="bctc-for-head">
                   <div>
-                    <strong>🔎 Soi xét Chất lượng BCTC (Kiểm tra rủi ro làm đẹp số liệu)</strong>
+                    <strong>🔎 Soi xét Chất lượng BCTC (Beneish M-Score · Lợi nhuận Cốt lõi vs Bán tài sản · Tiền mặt ảo)</strong>
                     <div class="bctc-for-note">${esc(fn.note || "")}</div>
                   </div>
                   <span class="mm-pill ${fTone}">${esc(fn.trust_level || "")}</span>
                 </div>
+                ${auditBadges}
+                ${pbHtml}
                 <div class="bctc-for-grid">${checksHtml}</div>
               </div>`
             : ""

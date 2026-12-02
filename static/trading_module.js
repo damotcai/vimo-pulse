@@ -1,17 +1,19 @@
 /* ============================================================================
- * VĨ MÔ PULSE — Short-Term Trading Pro Module (v19)
- * 3-Pane Candlestick Chart (Candles + EMA9/20/50 + BB + Entry/SL/TP lines,
- * Volume + MA20, RSI14 / MACD toggle) + 5-Method Confluence Matrix
- * + Quantitative Trade Plan + Liquid VN Stock Scanner.
+ * VĨ MÔ PULSE — Short-Term Trading Pro Module (v20)
+ * - Institutional EMA Wave Stack: EMA 34 · 89 · 100 · 200 on 3-Pane Candlestick
+ * - 6-Flag Extreme Danger / Crash Radar (Full Bear EMA, Distribution Days,
+ *   20D Breakdown, Bear Momentum, Bear Candle Trap, Macro Red Resonance)
+ * - User-Selectable 5 Technical Methods + Expert Wave x Macro Commentary
+ * - 20-Stock Liquid VN Scanner (Wave / Danger / Pullback / Breakout filters)
  * ============================================================================ */
 
 (function () {
   "use strict";
 
   const state = {
-    ticker: "CTG",
+    ticker: "SAB",
     oscMode: "rsi", // "rsi" | "macd"
-    scanFilter: "all", // "all" | "strong" | "breakout" | "oversold"
+    scanFilter: "all", // "all" | "wave" | "danger" | "pullback" | "breakout"
     selectedMethods: new Set(["ema", "macd", "rsi_bb", "vol_pa", "rr_sr"]),
     scanData: null,
     scanLoading: false,
@@ -20,75 +22,6 @@
     chart: null,
     initialized: false,
   };
-
-  function computeCustomConfluence(td) {
-    const allM = td.methods || [];
-    const activeM = allM.filter((m) => state.selectedMethods.has(m.id));
-    const list = activeM.length ? activeM : allM;
-    const total = list.length || 1;
-    let bull = 0;
-    let bear = 0;
-    let pts = 0;
-    list.forEach((m) => {
-      if (m.signal === "BUY") {
-        bull += 1;
-        pts += 100 / total;
-      } else if (m.signal === "SELL") {
-        bear += 1;
-        pts += 20 / total;
-      } else {
-        pts += 55 / total;
-      }
-    });
-    const score = Math.round(pts * 10) / 10;
-    const ratio = bull / total;
-    let action = "THEO DÕI (CHỜ ĐIỂM CHUNG)";
-    let tone = "amber";
-    if (ratio >= 0.75 && score >= 74) {
-      action = "MUA MẠNH (HỘI TỤ CAO)";
-      tone = "emerald";
-    } else if (ratio >= 0.55 && score >= 60) {
-      action = "CANH MUA T+ (ĐỒNG THUẬN)";
-      tone = "emerald";
-    } else if (bear / total >= 0.55 || score < 42) {
-      action = "TRÁNH / HẠ TỶ TRỌNG";
-      tone = "rose";
-    }
-    return { bull, bear, total, score, action, tone, activeMethods: list };
-  }
-
-  function buildExpertWaveCommentary(td, customCf) {
-    const pr = td.price || {};
-    const tp = td.trade_plan || {};
-    const tags = (td.confluence && td.confluence.tags) || [];
-    const dash = window.__vimoLatestDash || {};
-    const mScore = (dash.strategy && dash.strategy.total_score) ?? null;
-    const eg = (dash.strategy && dash.strategy.event_guard) || {};
-
-    let wavePhase = "Pha tích lũy / đi ngang chờ xác nhận dòng tiền";
-    if (tags.includes("BREAKOUT_20D")) wavePhase = "Sóng đẩy Breakout vượt đỉnh 20 phiên kèm dòng tiền nổ — nhịp đánh theo đà mạnh nhất";
-    else if (tags.includes("PULLBACK_EMA20")) wavePhase = "Sóng hồi kỹ thuật về EMA20 trong xu hướng tăng — điểm mua kéo ngược có tỷ lệ R:R tối ưu";
-    else if (tags.includes("OVERSOLD_RSI")) wavePhase = "Sóng hồi bắt đáy quá bán (RSI thấp sát dải dưới BB) — chỉ phù hợp lướt nhanh T+2.5";
-    else if (customCf.tone === "rose") wavePhase = "Pha đè giá / suy yếu ngắn hạn — lực cung đang áp đảo, tránh bắt dao rơi";
-    else if (customCf.tone === "emerald") wavePhase = "Pha đẩy giá ngắn hạn đang hình thành với sự đồng thuận từ các chỉ báo bạn chọn";
-
-    let macroLine = "Chưa đồng bộ điểm Vĩ mô — ưu tiên quản trị rủi ro chuẩn 1–2% tài khoản mỗi lệnh.";
-    if (mScore !== null) {
-      if (mScore < 45 || eg.level === "CRITICAL") {
-        macroLine = `Vĩ mô hiện đang PHÒNG THỦ (${mScore}/100${eg.has_upcoming_event ? ` · cận FOMC ${eg.event_date_vn}` : ""}): Dù kỹ thuật đẹp cũng chỉ giải ngân thăm dò ≤ 15–20% tỷ trọng, tuyệt đối không dùng margin và không gồng lỗ.`;
-      } else if (mScore >= 62) {
-        macroLine = `Vĩ mô đang THUẬN LỢI (${mScore}/100): Có thể tự tin đánh theo sóng đẩy, nâng tỷ trọng từng phần khi giá vượt cản kèm Volume > 1.3x MA20.`;
-      } else {
-        macroLine = `Vĩ mô ở trạng thái PHÂN HÓA (${mScore}/100): Chỉ chọn lọc cổ phiếu có điểm chung ≥ 3 phương pháp, mua ở vùng hỗ trợ thay vì mua đuổi phiên xanh mạnh.`;
-      }
-    }
-
-    const planLine = customCf.tone === "rose"
-      ? `Kịch bản hành động: Đứng ngoài quan sát hoặc hạ tỷ trọng khi hồi về vùng ${fmtNum(tp.resist_20)}. Chỉ xem xét lại khi giá lấy lại EMA20 kèm Volume cải thiện.`
-      : `Kịch bản đánh sóng: Canh giải ngân quanh ${fmtNum(tp.entry)} (cắt lỗ dứt khoát nếu đóng cửa thủng ${fmtNum(tp.stop_loss)}, rủi ro ${fmtSigned(tp.sl_pct, 1, "%")}); chốt lời từng phần tại TP1 ${fmtNum(tp.tp1)} (+${fmtNum(tp.tp1_pct, 1)}%) và TP2 ${fmtNum(tp.tp2)} (R:R ${fmtNum(tp.rr_ratio, 1)}:1).`;
-
-    return { wavePhase, macroLine, planLine };
-  }
 
   function esc(s) {
     return String(s ?? "")
@@ -120,6 +53,81 @@
     return { label: "TRUNG TÍNH", cls: "warn", icon: "🟠" };
   }
 
+  function computeCustomConfluence(td) {
+    const allM = td.methods || [];
+    const activeM = allM.filter((m) => state.selectedMethods.has(m.id));
+    const list = activeM.length ? activeM : allM;
+    const total = list.length || 1;
+    let bull = 0;
+    let bear = 0;
+    let pts = 0;
+    list.forEach((m) => {
+      if (m.signal === "BUY") {
+        bull += 1;
+        pts += 100 / total;
+      } else if (m.signal === "SELL") {
+        bear += 1;
+        pts += 20 / total;
+      } else {
+        pts += 55 / total;
+      }
+    });
+    const score = Math.round(pts * 10) / 10;
+    const ratio = bull / total;
+    const dangerActive = !!(td.extreme_danger && td.extreme_danger.active);
+    let action = "THEO DÕI (CHỜ ĐIỂM CHUNG)";
+    let tone = "amber";
+    if (dangerActive) {
+      action = "🛑 CỰC XẤU · CẤM BẮT ĐÁY";
+      tone = "rose";
+    } else if (ratio >= 0.75 && score >= 74) {
+      action = "MUA MẠNH (HỘI TỤ CAO)";
+      tone = "emerald";
+    } else if (ratio >= 0.55 && score >= 60) {
+      action = "CANH MUA T+ (ĐỒNG THUẬN)";
+      tone = "emerald";
+    } else if (bear / total >= 0.55 || score < 42) {
+      action = "TRÁNH / HẠ TỶ TRỌNG";
+      tone = "rose";
+    }
+    return { bull, bear, total, score, action, tone, activeMethods: list };
+  }
+
+  function buildExpertWaveCommentary(td, customCf) {
+    const tp = td.trade_plan || {};
+    const emas = td.emas || {};
+    const ed = td.extreme_danger || {};
+    const tags = (td.confluence && td.confluence.tags) || [];
+    const dash = window.__vimoLatestDash || {};
+    const mScore = (dash.strategy && dash.strategy.total_score) ?? null;
+    const eg = (dash.strategy && dash.strategy.event_guard) || {};
+
+    let wavePhase = `${emas.stack_label || "Pha đi ngang"} — chờ dòng tiền xác nhận rõ hướng.`;
+    if (ed.active) wavePhase = `BÁO ĐỘNG ĐỎ (${ed.flags_count}/6 cờ gãy sóng): ${emas.stack_label || "Cấu trúc Gấu"}. Mọi cú nảy nhẹ đều tiềm ẩn bẫy Bull-Trap.`;
+    else if (tags.includes("BREAKOUT_20D")) wavePhase = "Sóng đẩy Breakout vượt đỉnh 20 phiên kèm dòng tiền nổ — nhịp đánh theo đà mạnh nhất.";
+    else if (tags.includes("PULLBACK_EMA34")) wavePhase = "Sóng hồi kéo ngược sát EMA 34 trong xu hướng tăng — điểm mua có tỷ lệ R:R tối ưu.";
+    else if (tags.includes("PULLBACK_EMA89")) wavePhase = "Giá đang test phòng tuyến trung hạn EMA 89 — vùng đỡ quan trọng của dòng tiền tổ chức.";
+    else if (tags.includes("OVERSOLD_RSI")) wavePhase = "Sóng hồi bắt đáy quá bán (RSI thấp sát dải dưới BB) — chỉ phù hợp lướt nhanh T+2.5.";
+    else if (customCf.tone === "emerald") wavePhase = `Sóng tăng đang hình thành (${emas.stack_label || "EMA34 > EMA89"}) với sự đồng thuận từ các chỉ báo bạn chọn.`;
+
+    let macroLine = "Ưu tiên kỷ luật cắt lỗ 100%, không bình quân giá xuống.";
+    if (mScore !== null) {
+      if (mScore < 45 || eg.level === "CRITICAL") {
+        macroLine = `Vĩ mô hiện đang PHÒNG THỦ (${mScore}/100${eg.has_upcoming_event ? ` · cận FOMC ${eg.event_date_vn}` : ""}): Chỉ đánh T+ thăm dò tỷ trọng nhỏ (≤ 15–20%), tuyệt đối không dùng margin.`;
+      } else if (mScore >= 62) {
+        macroLine = `Vĩ mô đang THUẬN LỢI (${mScore}/100): Có thể đánh theo sóng đẩy khi giá giữ vững trên EMA 34 & EMA 89 kèm Volume > 1.3x MA20.`;
+      } else {
+        macroLine = `Vĩ mô PHÂN HÓA (${mScore}/100): Chỉ chọn mã có ≥ 3 phương pháp đồng thuận trên cụm EMA 34–89, tránh mua đuổi phiên xanh mạnh.`;
+      }
+    }
+
+    const planLine = ed.active || customCf.tone === "rose"
+      ? `Kịch bản phòng thủ: Đứng ngoài / hạ tỷ trọng khi hồi về kháng cự ${fmtNum(tp.resist_20)}. ${ed.clear_condition || ""}`
+      : `Kịch bản đánh sóng: Canh vào quanh ${fmtNum(tp.entry)} (cắt lỗ dứt khoát nếu đóng cửa thủng ${fmtNum(tp.stop_loss)}, rủi ro ${fmtSigned(tp.sl_pct, 1, "%")}); chốt từng phần tại TP1 ${fmtNum(tp.tp1)} (+${fmtNum(tp.tp1_pct, 1)}%) và TP2 ${fmtNum(tp.tp2)} (R:R ${fmtNum(tp.rr_ratio, 1)}:1).`;
+
+    return { wavePhase, macroLine, planLine };
+  }
+
   function renderCandlestickChart(data) {
     const el = document.getElementById("chart-trading-candle");
     if (!el || !window.echarts || !data || !(data.chart || []).length) return;
@@ -136,15 +144,15 @@
     const tp = data.trade_plan || {};
 
     const dates = bars.map((b) => b.date);
-    // ECharts candlestick format: [open, close, low, high]
     const ohlc = bars.map((b) => [b.open, b.close, b.low, b.high]);
     const vols = bars.map((b) => ({
       value: b.volume,
       itemStyle: { color: b.close >= b.open ? "rgba(16,185,129,0.65)" : "rgba(244,63,94,0.65)" },
     }));
-    const ema9 = bars.map((b) => b.ema9);
-    const ema20 = bars.map((b) => b.ema20);
-    const ema50 = bars.map((b) => b.ema50);
+    const ema34 = bars.map((b) => b.ema34);
+    const ema89 = bars.map((b) => b.ema89);
+    const ema100 = bars.map((b) => b.ema100);
+    const ema200 = bars.map((b) => b.ema200);
     const bbUp = bars.map((b) => b.bb_up);
     const bbLo = bars.map((b) => b.bb_lo);
     const volMa = bars.map((b) => b.vol_ma20);
@@ -199,7 +207,7 @@
       legend: {
         top: 2,
         textStyle: { color: ink, fontSize: 11 },
-        data: ["Nến giá", "EMA 9", "EMA 20", "EMA 50", "BB Trên", "BB Dưới"],
+        data: ["Nến giá", "EMA 34", "EMA 89", "EMA 100", "EMA 200", "BB Trên", "BB Dưới"],
       },
       grid: [
         { left: 56, right: 66, top: 34, height: "52%" },
@@ -225,8 +233,8 @@
         },
       ],
       dataZoom: [
-        { type: "inside", xAxisIndex: [0, 1, 2], start: 35, end: 100 },
-        { type: "slider", xAxisIndex: [0, 1, 2], top: "95%", height: 14, start: 35, end: 100 },
+        { type: "inside", xAxisIndex: [0, 1, 2], start: 30, end: 100 },
+        { type: "slider", xAxisIndex: [0, 1, 2], top: "95%", height: 14, start: 30, end: 100 },
       ],
       series: [
         {
@@ -236,11 +244,12 @@
           itemStyle: { color: "#10b981", color0: "#f43f5e", borderColor: "#10b981", borderColor0: "#f43f5e" },
           markLine: { silent: true, symbol: "none", data: markLines },
         },
-        { name: "EMA 9", type: "line", data: ema9, showSymbol: false, lineStyle: { width: 1.4, color: "#38bdf8" } },
-        { name: "EMA 20", type: "line", data: ema20, showSymbol: false, lineStyle: { width: 1.8, color: "#fbbf24" } },
-        { name: "EMA 50", type: "line", data: ema50, showSymbol: false, lineStyle: { width: 1.8, color: "#a855f7" } },
-        { name: "BB Trên", type: "line", data: bbUp, showSymbol: false, lineStyle: { width: 1, type: "dotted", color: "rgba(148,163,184,0.55)" } },
-        { name: "BB Dưới", type: "line", data: bbLo, showSymbol: false, lineStyle: { width: 1, type: "dotted", color: "rgba(148,163,184,0.55)" } },
+        { name: "EMA 34", type: "line", data: ema34, showSymbol: false, lineStyle: { width: 1.8, color: "#38bdf8" } },
+        { name: "EMA 89", type: "line", data: ema89, showSymbol: false, lineStyle: { width: 2.0, color: "#fbbf24" } },
+        { name: "EMA 100", type: "line", data: ema100, showSymbol: false, lineStyle: { width: 1.7, color: "#fb923c" } },
+        { name: "EMA 200", type: "line", data: ema200, showSymbol: false, lineStyle: { width: 2.1, color: "#c084fc" } },
+        { name: "BB Trên", type: "line", data: bbUp, showSymbol: false, lineStyle: { width: 1, type: "dotted", color: "rgba(148,163,184,0.5)" } },
+        { name: "BB Dưới", type: "line", data: bbLo, showSymbol: false, lineStyle: { width: 1, type: "dotted", color: "rgba(148,163,184,0.5)" } },
         { name: "Volume", type: "bar", xAxisIndex: 1, yAxisIndex: 1, data: vols },
         { name: "Vol MA20", type: "line", xAxisIndex: 1, yAxisIndex: 1, data: volMa, showSymbol: false, lineStyle: { width: 1.3, color: "#fbbf24" } },
         ...oscSeries,
@@ -257,9 +266,11 @@
     const scanItems = (sd && sd.items) || [];
 
     const filteredScan = scanItems.filter((it) => {
-      if (state.scanFilter === "strong") return it.bull_count >= 3;
-      if (state.scanFilter === "breakout") return (it.tags || []).includes("BREAKOUT_20D") || (it.tags || []).includes("VOL_SURGE") || it.vol_ratio >= 1.4;
-      if (state.scanFilter === "oversold") return (it.rsi14 !== null && it.rsi14 < 40) || (it.tags || []).includes("OVERSOLD_RSI");
+      const tags = it.tags || [];
+      if (state.scanFilter === "wave") return tags.includes("EMA34_89_BULL") || it.bull_count >= 3;
+      if (state.scanFilter === "danger") return it.danger_active || (it.danger_flags || 0) >= 2;
+      if (state.scanFilter === "pullback") return tags.includes("PULLBACK_EMA34") || tags.includes("PULLBACK_EMA89");
+      if (state.scanFilter === "breakout") return tags.includes("BREAKOUT_20D") || tags.includes("VOL_SURGE") || it.vol_ratio >= 1.4;
       return true;
     });
 
@@ -270,31 +281,60 @@
         const dots = (it.methods_summary || [])
           .map((m) => `<span title="${esc(m.name)}: ${esc(m.signal)}">${m.signal === "BUY" ? "🟢" : m.signal === "SELL" ? "🔴" : "🟠"}</span>`)
           .join("");
+        const dangerBadge = it.danger_active
+          ? `<span class="mm-pill bad" title="Cảnh báo Cực Xấu">🔴 ${it.danger_flags}/6</span>`
+          : (it.danger_flags || 0) >= 2
+          ? `<span class="mm-pill warn">🟠 ${it.danger_flags}/6</span>`
+          : `<span class="mm-pill good">🟢 ${it.danger_flags || 0}/6</span>`;
         return `
           <tr class="${it.ticker === state.ticker ? "vrs-row-active" : ""}" data-tr-pick="${esc(it.ticker)}" style="cursor:pointer">
             <td><strong>${esc(it.ticker)}</strong></td>
             <td class="mono">${esc(fmtNum(it.close))}</td>
             <td class="mono ${chgCls}">${esc(fmtSigned(it.chg_1d_pct, 2, "%"))}</td>
             <td class="mono">${esc(fmtNum(it.vol_ratio, 2))}x</td>
-            <td class="mono">${esc(fmtNum(it.rsi14, 1))}</td>
+            <td class="mono">${esc(it.dist_days_15 ?? 0)}p</td>
+            <td>${dangerBadge}</td>
             <td class="mono"><strong>${esc(it.bull_count)}/${esc(it.total_methods)}</strong> ${dots}</td>
             <td class="mono"><strong>${esc(it.score)}</strong></td>
             <td><span class="mm-pill ${toneCls}">${esc(it.action)}</span></td>
             <td class="mono">${esc(fmtNum(it.stop_loss))} (${esc(fmtSigned(it.sl_pct, 1, "%"))})</td>
             <td class="mono">${esc(fmtNum(it.tp1))} (+${esc(fmtNum(it.tp1_pct, 1))}%)</td>
-            <td class="mono">${esc(fmtNum(it.rr_ratio, 1))}:1</td>
           </tr>`;
       })
       .join("");
 
-    let detailHtml = `<div class="vimo-loading-box"><span class="vimo-spinner"></span><span>Đang tải biểu đồ nến &amp; 5 phương pháp kỹ thuật cho <strong>${esc(state.ticker)}</strong>...</span></div>`;
+    let detailHtml = `<div class="vimo-loading-box"><span class="vimo-spinner"></span><span>Đang tải biểu đồ nến EMA 34/89/100/200 &amp; Radar Cực Xấu cho <strong>${esc(state.ticker)}</strong>...</span></div>`;
     if (td && td.available) {
       const cf = td.confluence || {};
       const customCf = computeCustomConfluence(td);
       const expert = buildExpertWaveCommentary(td, customCf);
       const pr = td.price || {};
       const tp = td.trade_plan || {};
+      const emas = td.emas || {};
+      const ed = td.extreme_danger || {};
       const cTone = customCf.tone === "emerald" ? "good" : customCf.tone === "rose" ? "bad" : "warn";
+      const edTone = ed.tone === "rose" ? "bad" : ed.tone === "emerald" ? "good" : "warn";
+
+      const dangerFlagsHtml = (ed.flags || [])
+        .map((f) => `<div class="tr-dflag"><strong>🚩 ${esc(f.title)}:</strong> ${esc(f.detail)}</div>`)
+        .join("");
+
+      const emaPillsHtml = [
+        ["EMA 34", emas.ema34, emas.dist34_pct, "#38bdf8"],
+        ["EMA 89", emas.ema89, emas.dist89_pct, "#fbbf24"],
+        ["EMA 100", emas.ema100, emas.dist100_pct, "#fb923c"],
+        ["EMA 200", emas.ema200, emas.dist200_pct, "#c084fc"],
+      ]
+        .map(([lbl, val, dist, col]) => {
+          const dCls = dist !== null && dist >= 0 ? "up" : dist !== null ? "down" : "";
+          return `
+            <div class="tr-ema-chip" style="border-top-color:${col}">
+              <span>${lbl}</span>
+              <strong class="mono">${fmtNum(val)}</strong>
+              <small class="mono ${dCls}">${fmtSigned(dist, 1, "%")}</small>
+            </div>`;
+        })
+        .join("");
 
       const pickerHtml = (td.methods || [])
         .map((m) => {
@@ -319,6 +359,21 @@
         .join("");
 
       detailHtml = `
+        <div class="tr-danger-banner tone-${edTone}">
+          <div class="tr-danger-head">
+            <div>
+              <span class="eyebrow">RADAR NHẬN BIẾT TÌNH HÌNH CỰC XẤU (6 CỜ GÃY SÓNG · PHÂN PHỐI · VĨ MÔ)</span>
+              <h3 class="panel-title">${esc(ed.headline || "")}</h3>
+            </div>
+            <div class="tr-danger-meta">
+              <span class="mm-pill ${edTone}">${esc(ed.flags_count ?? 0)} / ${esc(ed.total_flags ?? 6)} Cờ đỏ</span>
+              <span class="mm-pill ${(pr.distribution_days_15 || 0) >= 4 ? "bad" : "warn"}">Phân phối 15p: ${esc(pr.distribution_days_15 ?? 0)} phiên</span>
+            </div>
+          </div>
+          ${dangerFlagsHtml ? `<div class="tr-dflag-list">${dangerFlagsHtml}</div>` : ""}
+          ${ed.active ? `<div class="tr-dclear">🔑 <strong>Điều kiện giải trừ báo động:</strong> ${esc(ed.clear_condition || "")}</div>` : ""}
+        </div>
+
         <div class="tr-expert-card tone-${cTone}">
           <div class="tr-expert-head">
             <div>
@@ -328,7 +383,7 @@
             <span class="mm-pill ${cTone}">${esc(customCf.action)}</span>
           </div>
           <div class="tr-expert-grid">
-            <div class="tr-exp-item"><strong>1. Nhịp sóng kỹ thuật:</strong> ${esc(expert.wavePhase)}</div>
+            <div class="tr-exp-item"><strong>1. Nhịp sóng EMA 34–89–100–200:</strong> ${esc(expert.wavePhase)}</div>
             <div class="tr-exp-item"><strong>2. Đi vốn theo Vĩ mô:</strong> ${esc(expert.macroLine)}</div>
             <div class="tr-exp-item"><strong>3. Kịch bản hành động:</strong> ${esc(expert.planLine)}</div>
           </div>
@@ -342,13 +397,14 @@
                   Biểu đồ Nến Nhật · <span class="mono">${esc(td.ticker)}</span>
                   <span class="mono ${pr.chg_1d_pct >= 0 ? "up" : "down"}" style="margin-left:8px">${esc(fmtNum(pr.close))} (${esc(fmtSigned(pr.chg_1d_pct, 2, "%"))})</span>
                 </h3>
-                <p class="panel-sub">Nến OHLCV + EMA 9/20/50 + Bollinger Bands (20, 2σ) + Vạch Entry / Stop-Loss / TP1</p>
+                <p class="panel-sub">Nến OHLCV + <strong>EMA 34 · 89 · 100 · 200</strong> + Bollinger Bands + Vạch Entry / SL / TP1</p>
               </div>
               <div class="seg-group">
                 <button type="button" class="seg-btn ${state.oscMode === "rsi" ? "active" : ""}" data-tr-osc="rsi">RSI (14)</button>
                 <button type="button" class="seg-btn ${state.oscMode === "macd" ? "active" : ""}" data-tr-osc="macd">MACD (12,26,9)</button>
               </div>
             </div>
+            <div class="tr-ema-strip">${emaPillsHtml}</div>
             <div class="tr-candle-box" id="chart-trading-candle"></div>
           </div>
 
@@ -375,8 +431,8 @@
                 <strong class="mono">${esc(fmtNum(pr.rsi14, 1))}</strong>
               </div>
               <div class="tr-score-box">
-                <span>ATR(14)</span>
-                <strong class="mono">${esc(fmtNum(pr.atr14, 2))}</strong>
+                <span>Mẫu hình Nến</span>
+                <strong style="font-size:0.78rem">${esc(pr.candle_pattern ? pr.candle_pattern.label : "Trung tính")}</strong>
               </div>
             </div>
 
@@ -402,7 +458,7 @@
           <div class="panel-head compact">
             <div>
               <h3 class="panel-title">Tùy chọn Bộ Phương pháp Kỹ thuật Tìm Điểm Chung cho ${esc(td.ticker)}</h3>
-              <p class="panel-sub">Bấm bật/tắt từng trường phái bên dưới — hệ thống tự động tính lại Điểm Chung &amp; Nhận định theo đúng gu của bạn</p>
+              <p class="panel-sub">Bấm bật/tắt từng trường phái — hệ thống tự tính lại Điểm Chung &amp; Nhận định theo đúng gu của bạn</p>
             </div>
             <span class="source-tag">Cập nhật ${esc(td.updated_at_vn || "")}</span>
           </div>
@@ -417,13 +473,13 @@
       <section class="section">
         <div class="cockpit-header">
           <div>
-            <span class="eyebrow">TRADING NGẮN HẠN PRO · ĐA PHƯƠNG PHÁP KỸ THUẬT TÌM ĐIỂM CHUNG</span>
-            <h1 class="cockpit-title">Biểu đồ Nến · Chiến lược T+ &amp; Bộ lọc Cổ phiếu Hội tụ</h1>
+            <span class="eyebrow">TRADING NGẮN HẠN PRO · EMA 34/89/100/200 &amp; RADAR CỰC XẤU</span>
+            <h1 class="cockpit-title">Biểu đồ Nến · Chiến lược Đánh Sóng &amp; Bộ lọc 20 CP Thanh khoản</h1>
           </div>
           <form id="tr-search-form" class="tr-search-form">
             <input type="text" id="tr-ticker-input" class="mm-search-input" maxlength="10" placeholder="Nhập mã bất kỳ (VD: TCB, PVS, HAH)..." value="${esc(state.ticker)}" />
             <button type="submit" class="mm-act-btn primary">🔍 Phân tích</button>
-            <button type="button" class="mm-act-btn" id="tr-rescan-btn">↻ Quét lại rổ CP</button>
+            <button type="button" class="mm-act-btn" id="tr-rescan-btn">↻ Quét lại 20 CP</button>
           </form>
         </div>
 
@@ -432,17 +488,18 @@
         <div class="panel mt-sm">
           <div class="panel-head compact">
             <div>
-              <h3 class="panel-title">Bộ lọc Cổ phiếu Trading Ngắn hạn Tốt nhất (Xếp theo Số Phương pháp Đồng thuận)</h3>
-              <p class="panel-sub">Bấm vào bất kỳ dòng nào để mở ngay Biểu đồ Nến Nhật, 5 phương pháp &amp; Kế hoạch Entry / SL / TP</p>
+              <h3 class="panel-title">Bộ lọc 20 Cổ phiếu Trading Ngắn hạn (Xếp theo Điểm Chung &amp; Cờ Cực Xấu)</h3>
+              <p class="panel-sub">Bấm vào bất kỳ mã nào để mở ngay Biểu đồ Nến EMA 34/89/100/200 &amp; Radar Cực Xấu</p>
             </div>
-            <span class="source-tag">${sd ? `${sd.count} mã · ${sd.strong_count} mã ≥ 3/5 đồng thuận` : "Đang quét rổ thanh khoản..."}</span>
+            <span class="source-tag">${sd ? `${sd.count} mã · ${sd.strong_count} mã ≥3/5 · ${sd.danger_count || 0} mã CỰC XẤU` : "Đang quét 20 CP..."}</span>
           </div>
 
           <div class="vrs-filter-row">
             <button type="button" class="mm-filter-btn ${state.scanFilter === "all" ? "active" : ""}" data-tr-sfilter="all">Tất cả (${scanItems.length})</button>
-            <button type="button" class="mm-filter-btn ${state.scanFilter === "strong" ? "active" : ""}" data-tr-sfilter="strong">🟢 Đồng thuận ≥ 3/5</button>
+            <button type="button" class="mm-filter-btn ${state.scanFilter === "wave" ? "active" : ""}" data-tr-sfilter="wave">🟢 Sóng chuẩn (EMA34&gt;89)</button>
+            <button type="button" class="mm-filter-btn ${state.scanFilter === "danger" ? "active" : ""}" data-tr-sfilter="danger">🔴 CỰC XẤU (Tránh/Bán)</button>
+            <button type="button" class="mm-filter-btn ${state.scanFilter === "pullback" ? "active" : ""}" data-tr-sfilter="pullback">🔄 Pullback EMA34/89</button>
             <button type="button" class="mm-filter-btn ${state.scanFilter === "breakout" ? "active" : ""}" data-tr-sfilter="breakout">⚡ Breakout / Vol nổ</button>
-            <button type="button" class="mm-filter-btn ${state.scanFilter === "oversold" ? "active" : ""}" data-tr-sfilter="oversold">🔄 Quá bán RSI</button>
           </div>
 
           <div class="table-wrap">
@@ -453,19 +510,19 @@
                   <th>Giá</th>
                   <th>1 Phiên</th>
                   <th>Vol/MA20</th>
-                  <th>RSI(14)</th>
+                  <th>Phân phối 15p</th>
+                  <th>Radar Cực Xấu</th>
                   <th>Điểm chung (5 PP)</th>
                   <th>Điểm</th>
                   <th>Chiến lược</th>
                   <th>Stop-Loss</th>
                   <th>TP1</th>
-                  <th>R:R</th>
                 </tr>
               </thead>
               <tbody>
                 ${
                   state.scanLoading && !scanItems.length
-                    ? `<tr><td colspan="11" style="text-align:center;padding:18px">Đang quét 14 cổ phiếu thanh khoản cao qua 5 phương pháp kỹ thuật...</td></tr>`
+                    ? `<tr><td colspan="11" style="text-align:center;padding:18px">Đang quét 20 cổ phiếu thanh khoản cao qua EMA 34/89/100/200 &amp; Radar Cực Xấu...</td></tr>`
                     : scanRowsHtml || `<tr><td colspan="11" style="text-align:center;padding:18px">Không có mã nào khớp bộ lọc hiện tại.</td></tr>`
                 }
               </tbody>
@@ -522,7 +579,6 @@
           state.scanData = json;
           window.__vimoPrefetch = window.__vimoPrefetch || {};
           window.__vimoPrefetch.trading_scan = { ts: Date.now(), data: json };
-          // Auto-select top confluence ticker on first load
           if (!state.tickerData && !state.tickerLoading && json.items && json.items.length) {
             loadTicker(json.items[0].ticker);
             return;
