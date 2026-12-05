@@ -28,12 +28,12 @@
     mindmap: "Bản đồ Tư duy Đầu tư",
     strategy: "Chiến lược & VN-Index",
     fusion: "Hội tụ 3-in-1 & Danh mục",
-    bctc: "BCTC × Vĩ mô Pro",
+    trading: "Trading Ngắn hạn · Nến EMA 34/89/200",
     wyckoff: "Wyckoff VSA × Vĩ mô",
-    trading: "Trading Ngắn hạn · Nến & 5 Phương pháp",
-    macro: "Lạm phát · PMI · Lao động",
-    rates: "FedWatch & Lợi suất",
-    fx: "Tỷ giá · Vàng SJC · SBV",
+    bctc: "BCTC × Vĩ mô Pro",
+    fx: "🇻🇳 Vĩ mô Việt Nam (Lãi suất · Tỷ giá · Vàng · BĐS)",
+    rates: "🇺🇸 Vĩ mô Mỹ & Fed (FedWatch · Lợi suất · Lạm phát · PMI)",
+    macro: "🇺🇸 Vĩ mô Mỹ & Fed (FedWatch · Lợi suất · Lạm phát · PMI)",
     news: "Lịch Mỹ ★★★ & Tin Chính sách VN",
     all: "Xem Toàn cảnh Terminal",
   };
@@ -230,6 +230,8 @@
   // =========================================================================
 
   function switchTab(tab) {
+    // Alias legacy 'macro' jump buttons into unified US Macro & Fed tab ('rates')
+    if (tab === "macro") tab = "rates";
     state.activeTab = tab;
     const isAll = tab === "all";
     document.body.classList.toggle("view-all", isAll);
@@ -3061,18 +3063,16 @@
       renderUsCalStrip(state.data);
       renderKpis(state.data);
     }
-    if (isAll || tab === "macro") {
+    if (isAll || tab === "rates") {
+      renderFedWatch();
+      renderYieldCurve();
       renderInflation();
       renderPmi();
       renderLabor();
     }
-    if (isAll || tab === "rates") {
-      renderFedWatch();
-      renderYieldCurve();
-      renderVnInterbank();
-      window.VnRatesSectorModule?.render(state.data);
-    }
     if (isAll || tab === "fx") {
+      window.VnRatesSectorModule?.render(state.data);
+      renderVnInterbank();
       renderVnFxTiers();
       renderFxAndSbv();
       renderVnGold(state.data);
@@ -3326,7 +3326,7 @@
     // Keyboard shortcuts 1..8 & 0 (when not typing in search input)
     window.addEventListener("keydown", (e) => {
       if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT")) return;
-      const map = { "m": "mindmap", "M": "mindmap", "1": "strategy", "2": "macro", "3": "rates", "4": "fx", "5": "news", "6": "bctc", "7": "wyckoff", "8": "fusion", "9": "trading", "0": "all" };
+      const map = { "m": "mindmap", "M": "mindmap", "1": "strategy", "2": "fusion", "3": "trading", "4": "wyckoff", "5": "bctc", "6": "fx", "7": "rates", "8": "news", "0": "all" };
       if (map[e.key]) switchTab(map[e.key]);
     });
 

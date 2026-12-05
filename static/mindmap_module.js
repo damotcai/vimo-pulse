@@ -341,7 +341,7 @@
           ? "Thanh khoản hệ thống ngân hàng dồi dào (ON ≤ 3.5%), chi phí vốn rẻ hỗ trợ thị trường."
           : "Lãi suất liên ngân hàng ở vùng trung bình 3.5%–5.0%.",
         impact: "Thanh khoản hệ thống quyết định trực tiếp sức mua của dòng tiền lớn và margin trên thị trường chứng khoán.",
-        actions: [{ label: "Xem LSLNH & LS vs BĐS ↗", tab: "rates" }],
+        actions: [{ label: "Xem LSLNH & Vĩ mô VN ↗", tab: "fx" }],
       });
     }
 
@@ -358,7 +358,7 @@
         metric: `Quầy 12T ${num(bankSum.big4_avg_12m, 1)}–${num(bankSum.highest_12m && bankSum.highest_12m.rate, 1, "%")}${lendStr}`,
         why: `${bankSum.detail || ""} (Biểu niêm yết tại quầy CafeF ngày ${cbObj.source_date_vn || "hôm nay"}; ${ladder.media_note || ""})`,
         impact: `Cầu truyền dẫn 3 nấc: Niêm yết tại quầy → Online thực tế (${num(ladder.online_est_low, 1)}–${num(ladder.online_est_high, 1)}%) → Lãi vay BĐS thả nổi (${num(ladder.lending_bds_low, 1)}–${num(ladder.lending_bds_high, 1)}%). ${ladder.bds_zone || ""}`,
-        actions: [{ label: "Xem Biểu đồ LS vs BĐS & 28 Bank ↗", tab: "rates" }],
+        actions: [{ label: "Xem Biểu đồ LS vs BĐS & 28 Bank ↗", tab: "fx" }],
       });
     }
 
