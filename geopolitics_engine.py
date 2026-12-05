@@ -188,6 +188,33 @@ def compute_geopolitics_assessment(quotes: dict[str, dict[str, Any] | None]) -> 
             "detail": "Dòng tiền tổ chức Mỹ đang định giá rủi ro chi tiêu quốc phòng / xung đột kéo dài.",
         })
 
+    # 5. Leading Global Stress (v21): USD/CNY -> USD/VND lead + US Credit Stress (VIX & HYG)
+    cny = quotes.get("cny") or {}
+    hsi = quotes.get("hsi") or {}
+    vix = quotes.get("vix") or {}
+    hyg = quotes.get("hyg") or {}
+    cny_px, cny_20d = cny.get("price"), cny.get("pct_20d")
+    hsi_px, hsi_20d = hsi.get("price"), hsi.get("pct_20d")
+    vix_px = vix.get("price")
+    hyg_px, hyg_20d = hyg.get("price"), hyg.get("pct_20d")
+
+    if cny_px is not None and (float(cny_px) >= 7.25 or (cny_20d is not None and float(cny_20d) >= 1.5)):
+        score -= 8.0
+        signals.append({
+            "code": "CNY_DEVAL_PRESSURE",
+            "tone": "rose",
+            "title": f"Nhân dân tệ suy yếu (USD/CNY {float(cny_px):.3f})",
+            "detail": "USD/CNY tăng mạnh là tín hiệu đi trước 1–2 tuần gây áp lực mất giá lan sang tỷ giá USD/VND.",
+        })
+    if (vix_px is not None and float(vix_px) >= 25.0) or (hyg_20d is not None and float(hyg_20d) <= -2.5):
+        score -= 10.0
+        signals.append({
+            "code": "GLOBAL_CREDIT_FEAR",
+            "tone": "rose",
+            "title": f"Rủi ro Tín dụng & Sợ hãi Mỹ (VIX {vix_px or 0:.1f} · HYG {hyg_20d or 0:+.1f}%)",
+            "detail": "VIX cao hoặc trái phiếu lợi suất cao Mỹ (HYG) bị bán tháo — tín hiệu sớm dòng vốn ngoại rút khỏi thị trường mới nổi.",
+        })
+
     score = round(_clamp(score, 10.0, 95.0), 1)
     if score < 45:
         severity, tone = "HIGH", "rose"
@@ -222,6 +249,13 @@ def compute_geopolitics_assessment(quotes: dict[str, dict[str, Any] | None]) -> 
             "xle_20d": xle_20d,
             "gold_oil_ratio": gold_oil_ratio,
             "copper_gold_20d_diff": copper_gold_chg,
+            "cny_price": cny_px,
+            "cny_20d": cny_20d,
+            "hsi_price": hsi_px,
+            "hsi_20d": hsi_20d,
+            "vix_price": vix_px,
+            "hyg_price": hyg_px,
+            "hyg_20d": hyg_20d,
         },
         "signals": signals,
         "vn_sector_impact": {
@@ -239,7 +273,7 @@ def compute_geopolitics_assessment(quotes: dict[str, dict[str, Any] | None]) -> 
 
 
 def fetch_geopolitics_and_petrodollar() -> dict[str, Any]:
-    """Fetch 7 live Yahoo Finance proxies in parallel and compute Geopolitics & Petrodollar Radar."""
+    """Fetch 11 live Yahoo Finance proxies (Geopolitics, Petrodollar, USD/CNY, Hang Seng, VIX & HYG Credit)."""
     sym_map = {
         "brent": "BZ=F",
         "wti": "CL=F",
@@ -248,9 +282,13 @@ def fetch_geopolitics_and_petrodollar() -> dict[str, Any]:
         "copper": "HG=F",
         "ita": "ITA",
         "xle": "XLE",
+        "cny": "CNY=X",
+        "hsi": "^HSI",
+        "vix": "^VIX",
+        "hyg": "HYG",
     }
     quotes: dict[str, dict[str, Any] | None] = {}
-    with concurrent.futures.ThreadPoolExecutor(max_workers=5) as ex:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
         futs = {ex.submit(_fetch_yahoo_quote_20d, sym): key for key, sym in sym_map.items()}
         for fut in concurrent.futures.as_completed(futs):
             k = futs[fut]

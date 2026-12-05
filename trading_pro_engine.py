@@ -267,7 +267,6 @@ def analyze_trading_bars(
 
     ema34 = _ema(closes, 34)
     ema89 = _ema(closes, 89)
-    ema100 = _ema(closes, 100)
     ema200 = _ema(closes, 200)
     rsi14 = _rsi(closes, 14)
     bb_up, bb_mid, bb_lo = _bollinger(closes, 20, 2.0)
@@ -282,7 +281,6 @@ def analyze_trading_bars(
 
     e34 = ema34[-1]
     e89 = ema89[-1]
-    e100 = ema100[-1]
     e200 = ema200[-1]
     r_now = rsi14[-1]
     b_up = bb_up[-1]
@@ -311,29 +309,26 @@ def analyze_trading_bars(
     ema_snapshot = {
         "ema34": round(e34, 2) if e34 is not None else None,
         "ema89": round(e89, 2) if e89 is not None else None,
-        "ema100": round(e100, 2) if e100 is not None else None,
         "ema200": round(e200, 2) if e200 is not None else None,
         "dist34_pct": _dist_pct(e34),
         "dist89_pct": _dist_pct(e89),
-        "dist100_pct": _dist_pct(e100),
         "dist200_pct": _dist_pct(e200),
     }
 
-    # Determine EMA 34 / 89 / 100 / 200 wave stack
-    perfect_bull = bool(e34 and e89 and e100 and e200 and c > e34 > e89 and e89 >= e100 * 0.995 and e100 >= e200 * 0.995)
+    # Determine 3-Line EMA 34 / 89 / 200 wave stack
+    perfect_bull = bool(e34 and e89 and e200 and c > e34 > e89 and e89 >= e200 * 0.995)
     bull_wave = bool(e34 and (e89 is None or (c > e34 and e34 > e89)))
     full_bear = bool(
         e34 and c < e34
         and (e89 is None or (c < e89 and e34 < e89))
-        and (e100 is None or c < e100)
         and (e200 is None or c < e200)
     )
     if perfect_bull:
-        ema_stack_label = "PERFECT BULL (Giá > 34 > 89 > 100 > 200)"
+        ema_stack_label = "PERFECT BULL (Giá > 34 > 89 > 200)"
     elif bull_wave:
         ema_stack_label = "SÓNG TĂNG (Giá > EMA34 > EMA89)"
     elif full_bear:
-        ema_stack_label = "FULL BEAR (Dưới cả EMA 34/89/100/200)"
+        ema_stack_label = "FULL BEAR (Dưới cả EMA 34/89/200)"
     else:
         ema_stack_label = "CHUYỂN PHA / GIẰNG CO EMA 34–89"
     ema_snapshot["stack_label"] = ema_stack_label
@@ -364,7 +359,7 @@ def analyze_trading_bars(
         sig, tone, pts = "NEUTRAL", "amber", 11.0
         reason = f"Đang giằng co giữa EMA34 ({e34 or 0:.2f}) và EMA89 ({e89 or 0:.2f}) — chờ xác nhận hướng."
     total_pts += pts
-    methods.append({"id": "ema", "name": "EMA Sóng (34/89/100/200)", "signal": sig, "tone": tone, "reason": reason})
+    methods.append({"id": "ema", "name": "EMA Sóng (34/89/200)", "signal": sig, "tone": tone, "reason": reason})
 
     # 2. MACD (12, 26, 9) Momentum
     if m_now is not None and ms_now is not None and mh_now is not None:
@@ -478,8 +473,8 @@ def analyze_trading_bars(
     if full_bear:
         danger_flags.append({
             "code": "FULL_BEAR_EMA",
-            "title": "Gãy toàn bộ phòng tuyến EMA 34/89/100/200",
-            "detail": f"Giá ({c:.2f}) nằm dưới tất cả các đường EMA chủ chốt — cấu trúc Gấu toàn phần.",
+            "title": "Gãy toàn bộ phòng tuyến EMA 34/89/200",
+            "detail": f"Giá ({c:.2f}) nằm dưới tất cả 3 đường EMA chủ chốt — cấu trúc Gấu toàn phần.",
         })
     if (chg_1d <= -3.0 and vol_ratio >= 1.5) or dist_days_15 >= 4:
         danger_flags.append({
@@ -571,7 +566,6 @@ def analyze_trading_bars(
             "volume": round(float(b.get("volume") or 0.0)),
             "ema34": ema34[i],
             "ema89": ema89[i],
-            "ema100": ema100[i],
             "ema200": ema200[i],
             "bb_up": bb_up[i],
             "bb_lo": bb_lo[i],
