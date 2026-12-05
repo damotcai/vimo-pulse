@@ -117,23 +117,24 @@
     if (val === null || val === undefined) return "—";
     const s = String(val).trim();
     if (!s) return "—";
-    // US format from VCB XML: "12/5/2026 10:48:51 PM" or "12/5/2026 22:48:51"
-    const us = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*(AM|PM))?)?$/i);
-    if (us) {
-      const m = us[1].padStart(2, "0");
-      const d = us[2].padStart(2, "0");
-      const y = us[3];
-      if (us[4] != null) {
-        let hh = parseInt(us[4], 10);
-        const mm = us[5];
-        const ss = us[6] ? `:${us[6]}` : "";
-        const ampm = (us[7] || "").toUpperCase();
-        if (ampm === "PM" && hh < 12) hh += 12;
-        if (ampm === "AM" && hh === 12) hh = 0;
-        const hStr = String(hh).padStart(2, "0");
-        return compact ? `${d}/${m}/${y}` : `${d}/${m}/${y} ${hStr}:${mm}${ss}`;
-      }
-      return `${d}/${m}/${y}`;
+    // US format from raw VCB XML with AM/PM: "12/5/2026 10:48:51 PM"
+    const usAmPm = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)$/i);
+    if (usAmPm) {
+      const m = usAmPm[1].padStart(2, "0");
+      const d = usAmPm[2].padStart(2, "0");
+      const y = usAmPm[3];
+      let hh = parseInt(usAmPm[4], 10);
+      const mm = usAmPm[5];
+      const ss = usAmPm[6] ? `:${usAmPm[6]}` : "";
+      const ampm = usAmPm[7].toUpperCase();
+      if (ampm === "PM" && hh < 12) hh += 12;
+      if (ampm === "AM" && hh === 12) hh = 0;
+      const hStr = String(hh).padStart(2, "0");
+      return compact ? `${d}/${m}/${y}` : `${d}/${m}/${y} ${hStr}:${mm}${ss}`;
+    }
+    // Already VN format: "05/12/2026 23:02:23" or "05/12/2026"
+    if (/^\d{1,2}\/\d{1,2}\/\d{4}/.test(s)) {
+      return compact ? s.split(/\s+/)[0] : s;
     }
     // ISO date: "2026-12-05" or "2026-12-05T..."
     const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T\s](\d{2}):(\d{2})(?::(\d{2}))?)?/);

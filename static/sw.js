@@ -1,5 +1,5 @@
 /* VĨ MÔ PULSE Service Worker (v22) — Network-First Shell Cache, Live APIs Never Stale */
-const CACHE_NAME = "vimo-pulse-shell-v23";
+const CACHE_NAME = "vimo-pulse-shell-v24";
 const SHELL_ASSETS = [
   "/",
   "/manifest.json",

@@ -229,10 +229,10 @@
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <form id="ig-check-form" style="display:flex;gap:6px;align-items:center">
-              <input type="text" id="ig-check-input" class="form-input" style="width:140px;text-transform:uppercase" maxlength="10" placeholder="Soi mã (VD: PNJ)" />
-              <button type="submit" class="btn btn-primary btn-sm">🔍 Soi Liêm chính</button>
+              <input type="text" id="ig-check-input" style="width:140px;height:36px;padding:0 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg-card);color:var(--text);font-size:13px;text-transform:uppercase" maxlength="10" placeholder="Soi mã (VD: PNJ)" />
+              <button type="submit" class="btn-primary">🔍 Soi Liêm chính</button>
             </form>
-            <button type="button" class="btn btn-outline btn-sm" id="ig-radar-scan-btn">🛰️ Quét Radar Rò rỉ Sớm</button>
+            <button type="button" class="btn-icon" id="ig-radar-scan-btn">🛰️ Quét Radar Rò rỉ Sớm</button>
           </div>
         </div>
 
@@ -247,11 +247,11 @@
             </div>
           </div>
 
-          <form id="ig-add-form" style="display:grid;grid-template-columns:110px 230px 1fr auto;gap:8px;align-items:center;margin-bottom:12px">
-            <input type="text" id="ig-add-ticker" class="form-input" style="text-transform:uppercase" maxlength="10" placeholder="Mã CP..." required />
-            <select id="ig-add-cat" class="form-input">${catOptions}</select>
-            <input type="text" id="ig-add-reason" class="form-input" maxlength="260" placeholder="Lý do tránh xa (VD: nghi vấn hàng giả, gian lận kinh doanh...)" required />
-            <button type="submit" class="btn btn-sm" style="background:#e11d48;color:#fff;border:none;white-space:nowrap">+ Cấm mua</button>
+          <form id="ig-add-form" style="display:grid;grid-template-columns:100px 250px 1fr auto;gap:8px;align-items:center;margin-bottom:12px">
+            <input type="text" id="ig-add-ticker" style="height:36px;padding:0 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg-card);color:var(--text);font-size:13px;text-transform:uppercase" maxlength="10" placeholder="Mã CP..." required />
+            <select id="ig-add-cat" style="height:36px;padding:0 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg-card);color:var(--text);font-size:12.5px">${catOptions}</select>
+            <input type="text" id="ig-add-reason" style="height:36px;padding:0 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg-card);color:var(--text);font-size:13px" maxlength="260" placeholder="Lý do tránh xa (VD: nghi vấn hàng giả, gian lận kinh doanh...)" required />
+            <button type="submit" style="height:36px;padding:0 14px;border-radius:8px;background:#e11d48;color:#fff;border:none;font-weight:700;font-size:12.5px;cursor:pointer;white-space:nowrap">+ Cấm mua</button>
           </form>
 
           <div class="table-wrap">
