@@ -41,8 +41,8 @@ class TestTradingProEngine(unittest.TestCase):
         emas = res["emas"]
         self.assertIsNotNone(emas["ema34"])
         self.assertIsNotNone(emas["ema89"])
-        self.assertIsNotNone(emas["ema100"])
         self.assertIsNotNone(emas["ema200"])
+        self.assertNotIn("ema100", emas)
         self.assertGreater(emas["ema34"], emas["ema89"])
         self.assertGreater(emas["ema89"], emas["ema200"])
         self.assertIn("PERFECT BULL", emas["stack_label"])
@@ -74,14 +74,15 @@ class TestTradingProEngine(unittest.TestCase):
         self.assertIn("EXTREME_DANGER", res["confluence"]["tags"])
         self.assertEqual(res["confluence"]["tone"], "rose")
 
-    def test_chart_bars_export_all_four_emas(self) -> None:
+    def test_chart_bars_export_all_three_emas(self) -> None:
         closes = [50.0 + i * 0.08 for i in range(220)]
         bars = _make_bars(closes)
         res = analyze_trading_bars("SAB", bars, macro_score=55.0)
         last_bar = res["chart"][-1]
-        for k in ("ema34", "ema89", "ema100", "ema200"):
+        for k in ("ema34", "ema89", "ema200"):
             self.assertIn(k, last_bar)
             self.assertIsNotNone(last_bar[k])
+        self.assertNotIn("ema100", last_bar)
 
 
 if __name__ == "__main__":

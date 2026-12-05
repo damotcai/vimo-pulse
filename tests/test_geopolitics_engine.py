@@ -64,6 +64,23 @@ class TestGeopoliticsEngine(unittest.TestCase):
         self.assertGreaterEqual(res["score"], 50.0)
         self.assertEqual(res["severity"], "ELEVATED")
 
+    def test_cny_devaluation_and_vix_hyg_credit_stress_trigger_signals(self) -> None:
+        quotes = {
+            "brent": {"price": 75.0, "pct_1d": 0.0, "pct_20d": 0.5},
+            "gold": {"price": 2700.0, "pct_1d": 0.1, "pct_20d": 1.0},
+            "dxy": {"price": 103.0, "pct_1d": 0.1, "pct_20d": 0.8},
+            "cny": {"price": 7.31, "pct_1d": 0.3, "pct_20d": 2.1},
+            "hsi": {"price": 19500.0, "pct_1d": -1.2, "pct_20d": -6.5},
+            "vix": {"price": 27.4, "pct_1d": 8.0, "pct_20d": 35.0},
+            "hyg": {"price": 76.2, "pct_1d": -0.9, "pct_20d": -3.4},
+        }
+        res = compute_geopolitics_assessment(quotes)
+        codes = {s["code"] for s in res["signals"]}
+        self.assertIn("CNY_DEVAL_PRESSURE", codes)
+        self.assertIn("GLOBAL_CREDIT_FEAR", codes)
+        self.assertEqual(res["metrics"]["cny_price"], 7.31)
+        self.assertEqual(res["metrics"]["vix_price"], 27.4)
+
 
 if __name__ == "__main__":
     unittest.main()
