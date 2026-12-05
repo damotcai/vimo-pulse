@@ -355,7 +355,30 @@
         })
         .join("");
 
+      const ig = td.integrity || null;
+      const igTone = ig && ig.veto_buy ? "bad" : "warn";
+      const igBannerHtml = ig && (ig.veto_buy || ig.verdict_code === "WATCH")
+        ? `<div class="tr-danger-banner tone-${igTone}" style="margin-bottom:12px">
+            <div class="tr-danger-head">
+              <div>
+                <span class="eyebrow">🛡️ BỘ NÃO LIÊM CHÍNH &amp; RADAR RÒ RỈ TIN XẤU (HOAINGUYEN)</span>
+                <h3 class="panel-title">${esc(ig.verdict_label)} · Điểm Liêm chính ${esc(ig.integrity_score)}/100</h3>
+              </div>
+              <div class="tr-danger-meta">
+                <span class="mm-pill ${igTone}">${ig.blacklisted ? "🚫 SỔ ĐEN CẤM MUA" : `Rò rỉ ${esc((ig.early_leak && ig.early_leak.leak_score) || 0)}/100`}</span>
+              </div>
+            </div>
+            <div style="font-size:13px;color:var(--text);margin-top:6px">${esc(ig.action_note || "")}</div>
+            ${
+              (ig.early_leak && ig.early_leak.signals && ig.early_leak.signals.length)
+                ? `<div class="tr-dflag-list" style="margin-top:8px">${ig.early_leak.signals.map((s) => `<div class="tr-dflag-item"><strong>🚨 ${esc(s.title)}</strong><span>${esc(s.detail)}</span></div>`).join("")}</div>`
+                : ""
+            }
+          </div>`
+        : "";
+
       detailHtml = `
+        ${igBannerHtml}
         <div class="tr-danger-banner tone-${edTone}">
           <div class="tr-danger-head">
             <div>
@@ -470,7 +493,7 @@
       <section class="section">
         <div class="cockpit-header">
           <div>
-            <span class="eyebrow">TRADING NGẮN HẠN PRO · EMA 34/89/100/200 &amp; RADAR CỰC XẤU</span>
+            <span class="eyebrow">TRADING NGẮN HẠN PRO · EMA 34/89/200 &amp; RADAR CỰC XẤU</span>
             <h1 class="cockpit-title">Biểu đồ Nến · Chiến lược Đánh Sóng &amp; Bộ lọc 20 CP Thanh khoản</h1>
           </div>
           <form id="tr-search-form" class="tr-search-form">
@@ -486,7 +509,7 @@
           <div class="panel-head compact">
             <div>
               <h3 class="panel-title">Bộ lọc 20 Cổ phiếu Trading Ngắn hạn (Xếp theo Điểm Chung &amp; Cờ Cực Xấu)</h3>
-              <p class="panel-sub">Bấm vào bất kỳ mã nào để mở ngay Biểu đồ Nến EMA 34/89/100/200 &amp; Radar Cực Xấu</p>
+              <p class="panel-sub">Bấm vào bất kỳ mã nào để mở ngay Biểu đồ Nến EMA 34/89/200 &amp; Radar Cực Xấu</p>
             </div>
             <span class="source-tag">${sd ? `${sd.count} mã · ${sd.strong_count} mã ≥3/5 · ${sd.danger_count || 0} mã CỰC XẤU` : "Đang quét 20 CP..."}</span>
           </div>

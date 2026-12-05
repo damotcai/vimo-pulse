@@ -80,7 +80,7 @@
       grid: { left: 54, right: 62, top: 44, bottom: 34 },
       xAxis: {
         type: "category",
-        data: dates,
+        data: dates.map((d) => (window.fmtDateVN ? window.fmtDateVN(d, true) : d)),
         axisLabel: { color: ink, fontSize: 11 },
         axisLine: { lineStyle: { color: gridLine } },
       },

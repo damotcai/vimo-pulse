@@ -113,6 +113,39 @@
     return `${sign}${n.toFixed(digits)}${suffix}`;
   }
 
+  function fmtDateVN(val, compact = false) {
+    if (val === null || val === undefined) return "—";
+    const s = String(val).trim();
+    if (!s) return "—";
+    // US format from VCB XML: "12/5/2026 10:48:51 PM" or "12/5/2026 22:48:51"
+    const us = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*(AM|PM))?)?$/i);
+    if (us) {
+      const m = us[1].padStart(2, "0");
+      const d = us[2].padStart(2, "0");
+      const y = us[3];
+      if (us[4] != null) {
+        let hh = parseInt(us[4], 10);
+        const mm = us[5];
+        const ss = us[6] ? `:${us[6]}` : "";
+        const ampm = (us[7] || "").toUpperCase();
+        if (ampm === "PM" && hh < 12) hh += 12;
+        if (ampm === "AM" && hh === 12) hh = 0;
+        const hStr = String(hh).padStart(2, "0");
+        return compact ? `${d}/${m}/${y}` : `${d}/${m}/${y} ${hStr}:${mm}${ss}`;
+      }
+      return `${d}/${m}/${y}`;
+    }
+    // ISO date: "2026-12-05" or "2026-12-05T..."
+    const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T\s](\d{2}):(\d{2})(?::(\d{2}))?)?/);
+    if (iso) {
+      const base = compact ? `${iso[3]}/${iso[2]}/${iso[1].slice(2)}` : `${iso[3]}/${iso[2]}/${iso[1]}`;
+      if (!compact && iso[4]) return `${base} ${iso[4]}:${iso[5]}${iso[6] ? `:${iso[6]}` : ""}`;
+      return base;
+    }
+    return s;
+  }
+  window.fmtDateVN = fmtDateVN;
+
   function getThemeTokens() {
     const isLight = state.theme === "light";
     return {
@@ -726,7 +759,7 @@
             <span style="font-weight:800;color:${basisCol}">Basis: ${f1m.basis != null ? fmtSigned(f1m.basis, 2, "đ") : "—"}</span>
           </div>
           <div style="font-size:11.5px;color:var(--text-muted)" class="mono">
-            VN30 cơ sở: <strong>${fmtNum(f1m.vn30_spot, 2)}</strong> · KLGD: <strong>${Number(f1m.volume || 0).toLocaleString("vi-VN")} HĐ</strong> · Ngày ${esc(f1m.date || "—")}
+            VN30 cơ sở: <strong>${fmtNum(f1m.vn30_spot, 2)}</strong> · KLGD: <strong>${Number(f1m.volume || 0).toLocaleString("vi-VN")} HĐ</strong> · Ngày ${esc(fmtDateVN(f1m.date) || "—")}
           </div>
         ` : `<div style="font-size:12px;color:var(--text-muted)">Đang chờ dữ liệu phái sinh VN30F1M...</div>`}
       </div>
@@ -1024,7 +1057,7 @@
 
     if (flow.liquidity_bn) {
       $("#vn-liq-sub").textContent =
-        `Khớp lệnh HOSE (${flow.date || ""}): ${Math.round(flow.liquidity_bn).toLocaleString("vi-VN")} tỷ · Tổng: ${Math.round(flow.total_value_bn || 0).toLocaleString("vi-VN")} tỷ`;
+        `Khớp lệnh HOSE (${fmtDateVN(flow.date || "")}): ${Math.round(flow.liquidity_bn).toLocaleString("vi-VN")} tỷ · Tổng: ${Math.round(flow.total_value_bn || 0).toLocaleString("vi-VN")} tỷ`;
     }
 
     const sumEl = $("#foreign-summary");
@@ -1745,7 +1778,7 @@
         tooltip: { ...baseTooltip(), valueFormatter: (v) => (v == null ? "—" : fmtSigned(v, 2, "%")) },
         legend: { top: 0, textStyle: { color: t.muted } },
         grid: { left: 48, right: 18, top: 36, bottom: 32 },
-        xAxis: { type: "category", data: raw.map((p) => p.date), axisLine: { lineStyle: { color: t.grid } }, axisLabel: { color: t.muted, fontSize: 11 } },
+        xAxis: { type: "category", data: raw.map((p) => fmtDateVN(p.date, true)), axisLine: { lineStyle: { color: t.grid } }, axisLabel: { color: t.muted, fontSize: 11 } },
         yAxis: { type: "value", axisLabel: { color: t.muted, formatter: "{value}%" }, splitLine: { lineStyle: { color: t.grid } } },
         series: [
           {
@@ -2199,7 +2232,7 @@
         tooltip: { ...baseTooltip(), valueFormatter: (v) => (v == null ? "—" : fmtSigned(v, 2, "%")) },
         legend: { top: 0, textStyle: { color: t.muted, fontSize: 12 } },
         grid: { left: 46, right: 16, top: 36, bottom: 26 },
-        xAxis: { type: "category", data: hist.map((p) => p.date), axisLabel: { color: t.muted, fontSize: 11 }, axisLine: { lineStyle: { color: t.grid } } },
+        xAxis: { type: "category", data: hist.map((p) => fmtDateVN(p.date, true)), axisLabel: { color: t.muted, fontSize: 11 }, axisLine: { lineStyle: { color: t.grid } } },
         yAxis: { type: "value", axisLabel: { color: t.muted, formatter: "{value}%" }, splitLine: { lineStyle: { color: t.grid } } },
         series: [
           {
@@ -2275,7 +2308,7 @@
     const spreadUsd = lt.on != null && effr != null ? lt.on - effr : null;
 
     if ($("#vn-ib-updated-tag")) {
-      $("#vn-ib-updated-tag").textContent = `${ib.updated_at || lt.date || ""} · WiData Live`;
+      $("#vn-ib-updated-tag").textContent = `${fmtDateVN(ib.updated_at || lt.date || "")} · WiData Live`;
     }
 
     const kpiEl = $("#vn-ib-kpis");
@@ -2331,7 +2364,7 @@
           tooltip: { ...baseTooltip(), valueFormatter: (v) => (v == null ? "—" : `${Number(v).toFixed(2)}%`) },
           legend: { top: 0, type: "scroll", textStyle: { color: t.muted, fontSize: isNarrow ? 11 : 12 } },
           grid: { left: 46, right: 18, top: 44, bottom: 28 },
-          xAxis: { type: "category", data: dep.map((p) => p.date), axisLabel: { color: t.muted, fontSize: 11 }, axisLine: { lineStyle: { color: t.grid } } },
+          xAxis: { type: "category", data: dep.map((p) => fmtDateVN(p.date, true)), axisLabel: { color: t.muted, fontSize: 11 }, axisLine: { lineStyle: { color: t.grid } } },
           yAxis: { type: "value", scale: true, axisLabel: { color: t.muted, formatter: "{value}%" }, splitLine: { lineStyle: { color: t.grid } } },
           series: [
             { name: "Kỳ hạn 13 tháng", type: "line", smooth: 0.2, showSymbol: false, lineStyle: { width: 2.6, color: t.rose }, itemStyle: { color: t.rose }, data: dep.map((p) => p.m13) },
@@ -2436,7 +2469,7 @@
     const t = getThemeTokens();
     const lt = ft.latest || {};
     if ($("#vn-fxtier-updated-tag")) {
-      $("#vn-fxtier-updated-tag").textContent = `${ft.updated_at || lt.date || ""} · WiData & VCB Live`;
+      $("#vn-fxtier-updated-tag").textContent = `${fmtDateVN(ft.updated_at || lt.date || "")} · WiData & VCB Live`;
     }
 
     const kpiEl = $("#vn-fxtier-kpis");
@@ -2608,7 +2641,7 @@
       }
     }
 
-    $("#vcb-updated").textContent = vcb.updated_at ? `Cập nhật: ${vcb.updated_at}` : "Tỷ giá trực tuyến VCB";
+    $("#vcb-updated").textContent = vcb.updated_at ? `Cập nhật: ${fmtDateVN(vcb.updated_at)}` : "Tỷ giá trực tuyến VCB";
     const usd = vcb.usd || {};
     const vcbHero = $("#vcb-usd-hero");
     if (vcbHero && usd.sell) {
@@ -2678,7 +2711,7 @@
       tooltip: baseTooltip(),
       legend: { top: 0, type: "scroll", textStyle: { color: t.muted, fontSize: isNarrowFxDual ? 11 : 12 } },
       grid: { left: isNarrowFxDual ? 54 : 62, right: isNarrowFxDual ? 40 : 48, top: isNarrowFxDual ? 56 : 50, bottom: 28 },
-      xAxis: { type: "category", data: hist.map((p) => p.date), axisLabel: { color: t.muted, fontSize: 11 }, axisLine: { lineStyle: { color: t.grid } } },
+      xAxis: { type: "category", data: hist.map((p) => fmtDateVN(p.date, true)), axisLabel: { color: t.muted, fontSize: 11 }, axisLine: { lineStyle: { color: t.grid } } },
       yAxis: [
         {
           type: "value",
@@ -3081,6 +3114,9 @@
     if (isAll || tab === "news") {
       renderCalendar();
       renderNews();
+    }
+    if (isAll || tab === "fusion") {
+      window.IntegrityModule?.init();
     }
   }
 
