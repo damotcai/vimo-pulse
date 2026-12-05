@@ -975,6 +975,9 @@ def build_morning_brief(
         for al in pf_eval["alerts"][:4]:
             tg_lines.append(f"• {al['title']}")
 
+    tg_lines.append("")
+    tg_lines.append("<i>© 2026 Bản quyền thuộc về hoainguyen · VĨ MÔ PULSE</i>")
+
     return {
         "generated_at_vn": now_str,
         "macro_context": macro_ctx,
