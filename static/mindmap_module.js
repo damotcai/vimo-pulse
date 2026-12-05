@@ -253,6 +253,41 @@
         impact: `Tại Việt Nam — Hưởng lợi: ${winnersTxt || "Dầu khí, Vàng"}. Chịu áp lực: ${losersTxt || "Hàng không, nhóm nhạy cảm lãi suất"}.`,
         actions: [{ label: "Soi BCTC GAS ↗", openBctc: "GAS" }, { label: "Soi Wyckoff VJC ↗", openWyckoff: "VJC" }],
       });
+
+      // v21 Leading Macro: USD/CNY + Hang Seng (Lead indicator for USD/VND) & VIX + HYG Credit Stress
+      if (m.cny_price) {
+        const cnyBad = m.cny_price >= 7.25 || (m.cny_20d !== null && m.cny_20d >= 1.5);
+        const cnyTone = cnyBad ? "rose" : m.cny_price <= 7.05 ? "emerald" : "amber";
+        b2Children.push({
+          id: "b2_cny_hsi",
+          tone: cnyTone,
+          title: "Tỷ giá CNY & Chứng khoán Á",
+          metric: `USD/CNY ${num(m.cny_price, 3)} (${signed(m.cny_20d, 1, "%")})${m.hsi_20d !== null && m.hsi_20d !== undefined ? ` · HSI ${signed(m.hsi_20d, 1, "%")}` : ""}`,
+          why: cnyBad
+            ? "Đồng Nhân dân tệ đang suy yếu mạnh — thường đi trước áp lực mất giá tỷ giá USD/VND từ 1–2 tuần."
+            : "Tỷ giá USD/CNY ổn định, chưa tạo sóng phá giá tiền tệ lan sang khu vực Đông Nam Á.",
+          impact: "Việt Nam nhập nguyên liệu và cạnh tranh xuất khẩu trực tiếp với Trung Quốc nên USD/CNY là chỉ báo sớm cực nhạy cho tỷ giá và khối ngoại VN.",
+          actions: [{ label: "Xem Tỷ giá 3 Tầng VN ↗", tab: "fx" }],
+        });
+      }
+      if (m.vix_price || m.hyg_price) {
+        const fearBad = (m.vix_price && m.vix_price >= 25) || (m.hyg_20d !== null && m.hyg_20d <= -2.5);
+        const fearGood = m.vix_price && m.vix_price < 17 && (m.hyg_20d === null || m.hyg_20d >= 0);
+        const fTone = fearBad ? "rose" : fearGood ? "emerald" : "amber";
+        b2Children.push({
+          id: "b2_vix_hyg",
+          tone: fTone,
+          title: "Sợ hãi VIX & Tín dụng HYG",
+          metric: `VIX ${num(m.vix_price, 1)} · HYG ${signed(m.hyg_20d, 1, "%")} (20p)`,
+          why: fearBad
+            ? "Chỉ số sợ hãi VIX ≥ 25 hoặc trái phiếu rủi ro Mỹ (HYG) bị bán mạnh — tổ chức toàn cầu đang phòng thủ."
+            : fearGood
+            ? "VIX thấp (<17) & tín dụng HYG ổn định — khẩu vị rủi ro toàn cầu đang êm dịu."
+            : "Tâm lý Phố Wall đang thận trọng mức trung bình (VIX 17–25).",
+          impact: "Khi HYG gãy nền kèm VIX vọt trên 25, dòng vốn ETF ngoại thường rút ròng mạnh khỏi các thị trường cận biên/mới nổi như VN-Index.",
+          actions: [{ label: "Xem Chiến lược VN-Index ↗", tab: "strategy" }],
+        });
+      }
     } else {
       b2Children.push({
         id: "b2_loading",

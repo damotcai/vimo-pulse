@@ -151,7 +151,6 @@
     }));
     const ema34 = bars.map((b) => b.ema34);
     const ema89 = bars.map((b) => b.ema89);
-    const ema100 = bars.map((b) => b.ema100);
     const ema200 = bars.map((b) => b.ema200);
     const bbUp = bars.map((b) => b.bb_up);
     const bbLo = bars.map((b) => b.bb_lo);
@@ -207,7 +206,7 @@
       legend: {
         top: 2,
         textStyle: { color: ink, fontSize: 11 },
-        data: ["Nến giá", "EMA 34", "EMA 89", "EMA 100", "EMA 200", "BB Trên", "BB Dưới"],
+        data: ["Nến giá", "EMA 34", "EMA 89", "EMA 200", "BB Trên", "BB Dưới"],
       },
       grid: [
         { left: 56, right: 66, top: 34, height: "52%" },
@@ -244,10 +243,9 @@
           itemStyle: { color: "#10b981", color0: "#f43f5e", borderColor: "#10b981", borderColor0: "#f43f5e" },
           markLine: { silent: true, symbol: "none", data: markLines },
         },
-        { name: "EMA 34", type: "line", data: ema34, showSymbol: false, lineStyle: { width: 1.8, color: "#38bdf8" } },
+        { name: "EMA 34", type: "line", data: ema34, showSymbol: false, lineStyle: { width: 1.9, color: "#38bdf8" } },
         { name: "EMA 89", type: "line", data: ema89, showSymbol: false, lineStyle: { width: 2.0, color: "#fbbf24" } },
-        { name: "EMA 100", type: "line", data: ema100, showSymbol: false, lineStyle: { width: 1.7, color: "#fb923c" } },
-        { name: "EMA 200", type: "line", data: ema200, showSymbol: false, lineStyle: { width: 2.1, color: "#c084fc" } },
+        { name: "EMA 200", type: "line", data: ema200, showSymbol: false, lineStyle: { width: 2.2, color: "#c084fc" } },
         { name: "BB Trên", type: "line", data: bbUp, showSymbol: false, lineStyle: { width: 1, type: "dotted", color: "rgba(148,163,184,0.5)" } },
         { name: "BB Dưới", type: "line", data: bbLo, showSymbol: false, lineStyle: { width: 1, type: "dotted", color: "rgba(148,163,184,0.5)" } },
         { name: "Volume", type: "bar", xAxisIndex: 1, yAxisIndex: 1, data: vols },
@@ -322,7 +320,6 @@
       const emaPillsHtml = [
         ["EMA 34", emas.ema34, emas.dist34_pct, "#38bdf8"],
         ["EMA 89", emas.ema89, emas.dist89_pct, "#fbbf24"],
-        ["EMA 100", emas.ema100, emas.dist100_pct, "#fb923c"],
         ["EMA 200", emas.ema200, emas.dist200_pct, "#c084fc"],
       ]
         .map(([lbl, val, dist, col]) => {
@@ -383,7 +380,7 @@
             <span class="mm-pill ${cTone}">${esc(customCf.action)}</span>
           </div>
           <div class="tr-expert-grid">
-            <div class="tr-exp-item"><strong>1. Nhịp sóng EMA 34–89–100–200:</strong> ${esc(expert.wavePhase)}</div>
+            <div class="tr-exp-item"><strong>1. Nhịp sóng EMA 34–89–200:</strong> ${esc(expert.wavePhase)}</div>
             <div class="tr-exp-item"><strong>2. Đi vốn theo Vĩ mô:</strong> ${esc(expert.macroLine)}</div>
             <div class="tr-exp-item"><strong>3. Kịch bản hành động:</strong> ${esc(expert.planLine)}</div>
           </div>
@@ -397,7 +394,7 @@
                   Biểu đồ Nến Nhật · <span class="mono">${esc(td.ticker)}</span>
                   <span class="mono ${pr.chg_1d_pct >= 0 ? "up" : "down"}" style="margin-left:8px">${esc(fmtNum(pr.close))} (${esc(fmtSigned(pr.chg_1d_pct, 2, "%"))})</span>
                 </h3>
-                <p class="panel-sub">Nến OHLCV + <strong>EMA 34 · 89 · 100 · 200</strong> + Bollinger Bands + Vạch Entry / SL / TP1</p>
+                <p class="panel-sub">Nến OHLCV + <strong>EMA 34 · 89 · 200</strong> + Bollinger Bands + Vạch Entry / SL / TP1</p>
               </div>
               <div class="seg-group">
                 <button type="button" class="seg-btn ${state.oscMode === "rsi" ? "active" : ""}" data-tr-osc="rsi">RSI (14)</button>
