@@ -34,6 +34,14 @@ from bctc_macro_engine import (
 from db_store import macro_db
 from macro_fetcher import build_dashboard, fetch_calendar_fast, fetch_watchlist_stocks, get_cached_dashboard
 from trading_pro_engine import analyze_trading_ticker, scan_trading_universe
+from fraud_shield_engine import (
+    CATEGORY_LABELS as INTEGRITY_CATEGORIES,
+    add_to_blacklist,
+    analyze_corporate_integrity,
+    get_blacklist,
+    remove_from_blacklist,
+    scan_watchlist_early_leaks,
+)
 from wyckoff_engine import analyze_symbol_wyckoff, build_wyckoff_radar
 from fusion_engine import (
     PEER_PRESETS,
@@ -354,6 +362,35 @@ class MacroHandler(BaseHTTPRequestHandler):
 
         if path == "/api/db/status":
             self._send_json(macro_db.get_db_stats())
+            return
+
+        if path == "/api/integrity/blacklist":
+            try:
+                do_scan = qs.get("scan", ["0"])[0] in ("1", "true", "yes")
+                raw_tks = (qs.get("tickers", [""])[0] or "").strip()
+                radar = []
+                if do_scan:
+                    tks = [t.strip().upper() for t in raw_tks.split(",") if t.strip()] if raw_tks else list(DEFAULT_TICKERS[:10])
+                    radar = scan_watchlist_early_leaks(tks, max_tickers=12)
+                self._send_json({
+                    "blacklist": get_blacklist(),
+                    "categories": INTEGRITY_CATEGORIES,
+                    "radar": radar,
+                })
+            except Exception as exc:
+                self._send_internal_error("GET /api/integrity/blacklist", exc)
+            return
+
+        if path.startswith("/api/integrity/check/"):
+            raw_tk = unquote(path[len("/api/integrity/check/"):]).strip("/")
+            try:
+                tk = validate_ticker(raw_tk)
+                force = qs.get("force", ["0"])[0] in ("1", "true", "yes")
+                self._send_json(analyze_corporate_integrity(tk, force=force))
+            except ValueError as exc:
+                self._send_json({"error": str(exc)}, status=400)
+            except Exception as exc:
+                self._send_internal_error("GET /api/integrity/check", exc)
             return
 
         if path == "/api/calendar":
@@ -724,6 +761,20 @@ class MacroHandler(BaseHTTPRequestHandler):
                 dash = _latest_payload or get_cached_dashboard() or get_dashboard_payload(mode="live", force=False)
                 macro_ctx = _get_live_macro_context(scenario=scenario)
                 self._send_json(build_morning_brief(dash, macro_ctx, scenario=scenario, positions=positions))
+                return
+
+            if path == "/api/integrity/blacklist":
+                action = str(body.get("action") or "add").strip().lower()
+                ticker = validate_ticker(body.get("ticker"))
+                if action == "remove":
+                    items = remove_from_blacklist(ticker)
+                else:
+                    items = add_to_blacklist(
+                        ticker=ticker,
+                        reason=str(body.get("reason") or ""),
+                        category=str(body.get("category") or "BUSINESS_FRAUD"),
+                    )
+                self._send_json({"status": "ok", "blacklist": items, "categories": INTEGRITY_CATEGORIES})
                 return
 
             if path == "/api/alerts/telegram":

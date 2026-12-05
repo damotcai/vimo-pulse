@@ -18,6 +18,8 @@ from typing import Any
 
 import requests
 
+import fraud_shield_engine
+
 from bctc_macro_engine import (
     DEFAULT_TICKERS,
     REPRESENTATIVE_UNIVERSE,
@@ -233,6 +235,40 @@ def _fuse_single_ticker(
         latest_ev_kind=le["kind"] if le else "neutral",
     )
 
+    # Corporate Integrity & Early-Leak Veto Shield
+    bl_entry = fraud_shield_engine.is_blacklisted(sym)
+    leak_info = fraud_shield_engine.detect_early_leak_signals(sym)
+    integrity_veto = False
+    integrity_badge = ""
+    integrity_note = ""
+    if bl_entry:
+        integrity_veto = True
+        integrity_badge = "🚫 SỔ ĐEN"
+        integrity_note = bl_entry["reason"]
+        triple_score = min(triple_score, 15.0)
+        tier = {
+            "code": "INTEGRITY_VETO",
+            "label": "🚫 CẤM MUA (Sổ đen Liêm chính)",
+            "tone": "rose",
+            "action": bl_entry["reason"],
+            "size_hint": "0% (Tuyệt đối tránh xa)",
+        }
+    elif leak_info.get("leak_level") == "HIGH_LEAK_RISK":
+        integrity_veto = True
+        integrity_badge = "🚨 RÒ RỈ SỚM"
+        integrity_note = leak_info.get("summary") or ""
+        triple_score = min(triple_score, 25.0)
+        tier = {
+            "code": "EARLY_LEAK_ALERT",
+            "label": "🚨 NGHI RÒ RỈ TIN XẤU — TRÁNH XA",
+            "tone": "rose",
+            "action": leak_info.get("summary") or "Phát hiện xả hàng bất thường trước tin xấu.",
+            "size_hint": "0% (Chờ tin rõ ràng)",
+        }
+    elif leak_info.get("leak_level") == "EARLY_WARNING":
+        integrity_badge = "⚠️ BÁN BẤT THƯỜNG"
+        integrity_note = leak_info.get("summary") or ""
+
     pp = bctc["strategy"]["price_plan"]
     ice_val = w_tr.get("ice_support")
     creek_val = w_tr.get("creek_resistance")
@@ -278,6 +314,11 @@ def _fuse_single_ticker(
         "ud_vol_20": w_sd.get("up_down_vol_20"),
         "latest_event": f"{le['code']} ({le['date'][5:]})" if le else "—",
         "latest_event_kind": le["kind"] if le else "neutral",
+        "integrity_veto": integrity_veto,
+        "integrity_badge": integrity_badge,
+        "integrity_note": integrity_note,
+        "leak_score": leak_info.get("leak_score", 0),
+        "leak_level": leak_info.get("leak_level", "NONE"),
         "triple_score": triple_score,
         "tier_code": tier["tier_code"],
         "tier_label": tier["tier_label"],

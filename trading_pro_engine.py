@@ -20,6 +20,7 @@ from typing import Any
 
 from bctc_macro_engine import load_company_bundle
 from security_utils import build_pooled_session, get_logger, validate_ticker
+import fraud_shield_engine
 
 logger = get_logger("trading_pro_engine")
 _HTTP = build_pooled_session(pool_connections=8, pool_maxsize=8)
@@ -534,7 +535,11 @@ def analyze_trading_bars(
     }
 
     score = round(min(100.0, max(0.0, total_pts)), 1)
-    if is_extreme:
+    integrity = fraud_shield_engine.analyze_corporate_integrity(ticker, bars=bars, fetch_news=False)
+    if integrity.get("veto_buy"):
+        action = "🚫 CẤM MUA · VETO LIÊM CHÍNH" if integrity.get("blacklisted") else "🚨 NGHI RÒ RỈ / GIAN LẬN · CẤM MUA"
+        action_tone = "rose"
+    elif is_extreme:
         action, action_tone = "🛑 CỰC XẤU · CẤM BẮT ĐÁY", "rose"
     elif bull_count >= 4 and score >= 75:
         action, action_tone = "MUA MẠNH (HỘI TỤ CAO)", "emerald"
@@ -580,6 +585,7 @@ def analyze_trading_bars(
         "available": True,
         "ticker": ticker,
         "updated_at_vn": datetime.now(VN_TZ).strftime("%H:%M · %d/%m/%Y"),
+        "integrity": integrity,
         "price": {
             "close": round(c, 2),
             "chg_1d_pct": chg_1d,

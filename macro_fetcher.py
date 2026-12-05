@@ -2075,7 +2075,14 @@ def fetch_vietcombank_xml() -> dict[str, Any]:
     r = requests.get(url, headers=HEADERS, timeout=10)
     r.raise_for_status()
     root = ET.fromstring(r.text)
-    updated = root.findtext("DateTime", "").strip()
+    raw_updated = root.findtext("DateTime", "").strip()
+    updated = raw_updated
+    for _fmt in ("%m/%d/%Y %I:%M:%S %p", "%m/%d/%Y %H:%M:%S", "%Y-%m-%d %H:%M:%S"):
+        try:
+            updated = datetime.strptime(raw_updated, _fmt).strftime("%d/%m/%Y %H:%M:%S")
+            break
+        except Exception:
+            pass
 
     wanted = ["USD", "EUR", "JPY", "GBP", "CNY", "AUD", "SGD", "KRW", "CHF", "THB"]
     rates_map: dict[str, dict[str, Any]] = {}
