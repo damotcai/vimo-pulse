@@ -604,7 +604,7 @@ def scan_watchlist_early_leaks(tickers: list[str], max_tickers: int = 12) -> lis
 
     results: list[dict[str, Any]] = []
     with ThreadPoolExecutor(max_workers=6) as ex:
-        futs = {ex.submit(analyze_corporate_integrity, tk, None, None, None, True, False): tk for tk in clean_tks}
+        futs = {ex.submit(analyze_corporate_integrity, tk, None, None, None, False, False): tk for tk in clean_tks}
         for fut in as_completed(futs):
             try:
                 results.append(fut.result())
