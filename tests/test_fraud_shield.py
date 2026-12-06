@@ -35,6 +35,26 @@ class FraudShieldTests(unittest.TestCase):
         self.assertTrue(res["veto_buy"])
         self.assertEqual(res["verdict_code"], "VETO_BLACKLIST")
         self.assertEqual(res["integrity_score"], 0)
+        self.assertEqual(res["danger_index"], 100)
+        self.assertEqual(res["early_leak"]["leak_level"], "BLACKLIST_OVERRIDE")
+
+    def test_rumor_classification_and_user_rumor_crud(self):
+        c1 = fse._classify_text("PNJ nghi vấn bán kim cương đểu hàng giả")
+        self.assertTrue(c1["matched"])
+        self.assertEqual(c1["category"], "PRODUCT_FRAUD")
+
+        c2 = fse._classify_text("Đội lái úp bô xả hàng nhóm Facebook lùa gà")
+        self.assertEqual(c2["category"], "MARKET_MANIPULATION")
+
+        c3 = fse._classify_text("PAN - tin xấu đã được đính chính trên F319")
+        self.assertEqual(c3["category"], "RUMOR_SOCIAL")
+
+        items = fse.add_user_rumor("ZZZ", "Nhóm Facebook đồn đội lái úp bô xả hàng", "Facebook / Đội nhóm")
+        added = [x for x in items if x["ticker"] == "ZZZ"]
+        self.assertTrue(len(added) >= 1)
+        fse.delete_user_rumor(added[0]["id"])
+        after = [x for x in fse.get_user_rumors() if x["id"] == added[0]["id"]]
+        self.assertEqual(after, [])
 
     def test_blacklist_add_and_remove(self):
         fse.add_to_blacklist("ZZZ", "Test gian lận", category="PRODUCT_FRAUD")
