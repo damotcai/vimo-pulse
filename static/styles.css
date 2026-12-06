@@ -4543,3 +4543,129 @@ html[data-theme="light"] .mm-drawer {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+
+/* ==========================================================================
+   v26: 30-Second CIO Summary Strip & Mobile/iPad Bottom App-Bar
+   ========================================================================== */
+.cio-30s-strip {
+  padding: 10px 20px 0;
+}
+.cio-30s-grid {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.cio-30s-card {
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-panel);
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+  color: var(--text);
+  min-width: 0;
+}
+.cio-30s-card:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+.cio-30s-lbl {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+.cio-30s-val {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--text);
+  line-height: 1.3;
+}
+.cio-30s-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cio-30s-hide {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-muted);
+  font-size: 11px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.cio-30s-collapsed {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.mobile-bottom-nav {
+  display: none;
+}
+
+@media (max-width: 960px) {
+  .cio-30s-strip {
+    padding: 8px 12px 0;
+  }
+  .cio-30s-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .mobile-bottom-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 95;
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    background: rgba(11, 17, 32, 0.94);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-top: 1px solid var(--border);
+    padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
+  }
+  [data-theme="light"] .mobile-bottom-nav {
+    background: rgba(248, 250, 252, 0.95);
+  }
+  .mbn-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 16px;
+    padding: 4px 2px;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  .mbn-btn small {
+    font-size: 10px;
+    font-weight: 600;
+  }
+  .mbn-btn.active {
+    color: var(--accent);
+    background: rgba(56, 189, 248, 0.12);
+  }
+  .footer {
+    padding-bottom: 68px;
+  }
+}

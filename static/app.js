@@ -28,6 +28,7 @@
     mindmap: "Bản đồ Tư duy Đầu tư",
     strategy: "Chiến lược & VN-Index",
     fusion: "Hội tụ 3-in-1 & Danh mục",
+    integrity: "🛡️ Bộ não Liêm chính · Tin đồn NewF319 / Facebook · Radar Rò rỉ",
     trading: "Trading Ngắn hạn · Nến EMA 34/89/200",
     wyckoff: "Wyckoff VSA × Vĩ mô",
     bctc: "BCTC × Vĩ mô Pro",
@@ -3116,7 +3117,7 @@
       renderCalendar();
       renderNews();
     }
-    if (isAll || tab === "fusion") {
+    if (isAll || tab === "integrity") {
       window.IntegrityModule?.init();
     }
   }
@@ -3142,6 +3143,7 @@
     updateGreeting();
     renderTicker(data);
     syncSidebarScore(data);
+    window.VimoAdmin?.render30sStrip(data);
     renderVisibleWorkspace();
     renderFooterSources(data);
   }
@@ -3363,7 +3365,7 @@
     // Keyboard shortcuts 1..8 & 0 (when not typing in search input)
     window.addEventListener("keydown", (e) => {
       if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT")) return;
-      const map = { "m": "mindmap", "M": "mindmap", "1": "strategy", "2": "fusion", "3": "trading", "4": "wyckoff", "5": "bctc", "6": "fx", "7": "rates", "8": "news", "0": "all" };
+      const map = { "m": "mindmap", "M": "mindmap", "i": "integrity", "I": "integrity", "1": "strategy", "2": "fusion", "3": "trading", "4": "wyckoff", "5": "bctc", "6": "fx", "7": "rates", "8": "news", "0": "all" };
       if (map[e.key]) switchTab(map[e.key]);
     });
 

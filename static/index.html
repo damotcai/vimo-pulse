@@ -15,17 +15,18 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
-  <link rel="stylesheet" href="/static/styles.css?v=24" />
+  <link rel="stylesheet" href="/static/styles.css?v=26" />
   <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js" defer></script>
-  <script src="/static/bctc_module.js?v=24" defer></script>
-  <script src="/static/wyckoff_module.js?v=24" defer></script>
-  <script src="/static/pro_modules.js?v=24" defer></script>
-  <script src="/static/event_guard_module.js?v=24" defer></script>
-  <script src="/static/vn_rates_sector_module.js?v=24" defer></script>
-  <script src="/static/trading_module.js?v=24" defer></script>
-  <script src="/static/integrity_module.js?v=24" defer></script>
-  <script src="/static/mindmap_module.js?v=24" defer></script>
-  <script src="/static/app.js?v=24" defer></script>
+  <script src="/static/bctc_module.js?v=26" defer></script>
+  <script src="/static/wyckoff_module.js?v=26" defer></script>
+  <script src="/static/pro_modules.js?v=26" defer></script>
+  <script src="/static/event_guard_module.js?v=26" defer></script>
+  <script src="/static/vn_rates_sector_module.js?v=26" defer></script>
+  <script src="/static/trading_module.js?v=26" defer></script>
+  <script src="/static/integrity_module.js?v=26" defer></script>
+  <script src="/static/admin_ux_module.js?v=26" defer></script>
+  <script src="/static/mindmap_module.js?v=26" defer></script>
+  <script src="/static/app.js?v=26" defer></script>
 </head>
 <body>
   <div class="app-shell" id="app-shell">
@@ -89,6 +90,16 @@
           </span>
           <span class="ws-label">Hội tụ 3-in-1 &amp; Danh mục</span>
           <span class="ws-key">2</span>
+        </button>
+
+        <button class="ws-tab" data-tab="integrity" data-tooltip="Bộ não Liêm chính · Tin đồn NewF319 / Facebook · Radar Rò rỉ (Phím I)" role="tab" aria-selected="false">
+          <span class="ws-ico" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M12 8v4"/><path d="M12 16h.01"/>
+            </svg>
+          </span>
+          <span class="ws-label">Liêm chính &amp; Tin đồn</span>
+          <span class="ws-key">I</span>
         </button>
 
         <div class="nav-group-label" style="margin-top:10px">2. CỔ PHIẾU &amp; GIAO DỊCH</div>
@@ -213,6 +224,10 @@
               <span>Báo cáo Sáng</span>
             </button>
 
+            <button class="btn-icon" id="btn-admin-lock" type="button" title="Chế độ Khách · Bấm để mở khóa Admin &amp; Telegram 24/7">
+              <span>🔒 Admin</span>
+            </button>
+
             <!-- Explicit High-Contrast Dark / Light Theme Selector -->
             <div class="theme-switch" id="theme-switch" role="group" aria-label="Chọn giao diện Tối hoặc Sáng">
               <button type="button" class="theme-opt active" data-set-theme="dark" title="Chế độ nền tối">
@@ -258,6 +273,8 @@
       </header>
 
       <main class="container">
+        <!-- v26: 30-Second CIO Summary Strip -->
+        <div id="cio-30s-strip" class="cio-30s-strip"></div>
         <!-- =====================================================================
              WORKSPACE 0 (DEFAULT LANDING): BẢN ĐỒ TƯ DUY ĐẦU TƯ TƯƠNG TÁC (v22 Clean)
              ===================================================================== -->
@@ -1839,9 +1856,6 @@
              WORKSPACE 8: SIÊU HỘI TỤ 3-IN-1 (VĨ MÔ × BCTC × WYCKOFF) · DANH MỤC · CẢNH BÁO
              ===================================================================== -->
         <div class="ws-pane" data-pane="fusion">
-          <!-- CORPORATE INTEGRITY SHIELD & EARLY-LEAK RADAR -->
-          <div id="integrity-shield-mount"></div>
-
           <!-- SECTION A: UNIFIED 3-IN-1 CONVERGENCE SCREENER -->
           <section class="section">
             <div class="section-head">
@@ -2092,18 +2106,29 @@
         <div class="ws-pane" data-pane="trading" id="pane-trading">
           <div id="trading-pro-mount"></div>
         </div>
+
+        <!-- =====================================================================
+             WORKSPACE: BỘ NÃO LIÊM CHÍNH & TRUNG TÂM TIN ĐỒN (NEWF319 · FB · LÁI)
+             ===================================================================== -->
+        <div class="ws-pane" data-pane="integrity" id="pane-integrity">
+          <div id="integrity-shield-mount"></div>
+        </div>
       </main>
 
       <footer class="footer">
-        <div class="footer-inner">
-          <div>
-            <strong>© 2026 Bản quyền thuộc về hoainguyen</strong> · VĨ MÔ PULSE · Phím tắt: <code class="mono">M</code>, <code class="mono">1</code>–<code class="mono">8</code> · <code class="mono">0</code> Toàn cảnh · Giờ VN (UTC+7)
+        <div class="footer-inner" style="display:flex;align-items:center;justify-content:center;gap:16px;flex-wrap:wrap;padding:14px 16px">
+          <img src="/static/donate_qr.jpg?v=2" alt="QR mời cafe" loading="lazy" style="width:104px;height:104px;object-fit:contain;padding:6px;border-radius:10px;border:1px solid var(--border);box-shadow:0 6px 18px rgba(0,0,0,0.25);background:#fff" />
+          <div style="max-width:340px">
+            <div style="font-size:14px;font-weight:800;color:var(--text);margin-bottom:4px">☕ Thấy có ích, mời tôi ly cafe duy trì website</div>
+            <div style="font-size:11.5px;color:var(--text-muted)">© 2026 Bản quyền thuộc về <strong>hoainguyen</strong></div>
           </div>
-          <div class="source-pills" id="footer-sources"></div>
         </div>
       </footer>
     </div>
   </div>
+
+  <!-- v26: Mobile / iPad Bottom App-Bar -->
+  <nav id="mobile-bottom-nav" class="mobile-bottom-nav" aria-label="Điều hướng nhanh"></nav>
 
   <!-- 1-CLICK CIO MORNING BRIEF PRINTABLE MODAL -->
   <div class="brief-modal-backdrop hidden" id="brief-modal" role="dialog" aria-modal="true" aria-label="Báo cáo Sáng CIO">
