@@ -37,8 +37,11 @@ from trading_pro_engine import analyze_trading_ticker, scan_trading_universe
 from fraud_shield_engine import (
     CATEGORY_LABELS as INTEGRITY_CATEGORIES,
     add_to_blacklist,
+    add_user_rumor,
     analyze_corporate_integrity,
+    delete_user_rumor,
     get_blacklist,
+    get_rumor_hub,
     remove_from_blacklist,
     scan_watchlist_early_leaks,
 )
@@ -54,6 +57,8 @@ from fusion_engine import (
     send_telegram_alert,
 )
 from security_utils import SlidingWindowRateLimiter, get_logger, validate_ticker
+import admin_auth
+import alert_daemon
 
 logger = get_logger("server")
 
@@ -227,6 +232,18 @@ class MacroHandler(BaseHTTPRequestHandler):
             return False
         return True
 
+    def _require_admin(self) -> bool:
+        pin = (self.headers.get("X-Admin-Pin") or "").strip()
+        if admin_auth.verify_pin(pin):
+            return True
+        if not self._check_rate_limit("admin_pin_fail", limit=10, window_seconds=300.0):
+            return False
+        self._send_json(
+            {"error": "Yêu cầu Mã PIN Admin (hoainguyen) để thực hiện thay đổi này.", "admin_required": True},
+            status=401,
+        )
+        return False
+
     def _allowed_cors_origin(self) -> str | None:
         origin = (self.headers.get("Origin") or "").strip().rstrip("/")
         if not origin:
@@ -362,6 +379,23 @@ class MacroHandler(BaseHTTPRequestHandler):
 
         if path == "/api/db/status":
             self._send_json(macro_db.get_db_stats())
+            return
+
+        if path == "/api/admin/status":
+            pin = (self.headers.get("X-Admin-Pin") or "").strip()
+            auth = admin_auth.get_auth_status(pin)
+            self._send_json({
+                "auth": auth,
+                "alerts": alert_daemon.get_status(),
+            })
+            return
+
+        if path == "/api/integrity/rumors":
+            try:
+                force = qs.get("force", ["0"])[0] in ("1", "true", "yes")
+                self._send_json(get_rumor_hub(force=force))
+            except Exception as exc:
+                self._send_internal_error("GET /api/integrity/rumors", exc)
             return
 
         if path == "/api/integrity/blacklist":
@@ -763,7 +797,53 @@ class MacroHandler(BaseHTTPRequestHandler):
                 self._send_json(build_morning_brief(dash, macro_ctx, scenario=scenario, positions=positions))
                 return
 
+            if path == "/api/admin/verify":
+                if not self._check_rate_limit("admin_verify", limit=12, window_seconds=300.0):
+                    return
+                pin = str(body.get("pin") or self.headers.get("X-Admin-Pin") or "").strip()
+                if not admin_auth.verify_pin(pin):
+                    self._send_json({"ok": False, "error": "Mã PIN Admin không đúng."}, status=401)
+                    return
+                self._send_json({"ok": True, "auth": admin_auth.get_auth_status(pin), "alerts": alert_daemon.get_status()})
+                return
+
+            if path == "/api/alerts/config":
+                if not self._require_admin():
+                    return
+                cfg = alert_daemon.save_config(body)
+                self._send_json({"status": "ok", "config": cfg, "alerts": alert_daemon.get_status()})
+                return
+
+            if path == "/api/alerts/test":
+                if not self._require_admin():
+                    return
+                if not self._check_rate_limit("telegram_test", limit=6, window_seconds=60.0):
+                    return
+                kind = str(body.get("kind") or "ping").strip().lower()
+                res = alert_daemon.send_test_alert(kind=kind)
+                self._send_json({"status": "ok", "result": res, "alerts": alert_daemon.get_status()})
+                return
+
+            if path == "/api/integrity/rumors":
+                if not self._require_admin():
+                    return
+                action = str(body.get("action") or "add").strip().lower()
+                if action == "delete":
+                    delete_user_rumor(str(body.get("id") or ""))
+                else:
+                    add_user_rumor(
+                        ticker=str(body.get("ticker") or ""),
+                        title=str(body.get("title") or ""),
+                        source_channel=str(body.get("source_channel") or "Facebook / Đội nhóm"),
+                        category=str(body.get("category") or ""),
+                        link=str(body.get("link") or ""),
+                    )
+                self._send_json({"status": "ok", "hub": get_rumor_hub(force=False)})
+                return
+
             if path == "/api/integrity/blacklist":
+                if not self._require_admin():
+                    return
                 action = str(body.get("action") or "add").strip().lower()
                 ticker = validate_ticker(body.get("ticker"))
                 if action == "remove":
@@ -821,6 +901,7 @@ def run_server(host: str = "127.0.0.1", port: int = 8765) -> None:
             logger.warning("Startup BCTC universe warmup failed: %s", exc)
 
     threading.Thread(target=_boot_warmup, daemon=True).start()
+    alert_daemon.start_daemon()
 
     server = HardenedThreadingHTTPServer((host, port), MacroHandler)
     print("=" * 64, flush=True)
