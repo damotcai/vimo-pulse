@@ -201,6 +201,8 @@ def _get_live_macro_context(scenario: str = "live") -> dict:
 
 class MacroHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    server_version = "VimoPulse"
+    sys_version = ""
 
     def setup(self) -> None:
         super().setup()
@@ -215,6 +217,9 @@ class MacroHandler(BaseHTTPRequestHandler):
             logger.info("%s -> %s", args[0], args[1] if len(args) > 1 else "")
 
     def _client_ip(self) -> str:
+        cf_ip = (self.headers.get("CF-Connecting-IP") or "").strip()
+        if cf_ip:
+            return cf_ip[:64]
         xff = (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
         if xff:
             return xff[:64]
@@ -252,7 +257,7 @@ class MacroHandler(BaseHTTPRequestHandler):
         host = (parsed.hostname or "").lower()
         if origin in _EXTRA_ALLOWED_ORIGINS:
             return origin
-        if host in ("127.0.0.1", "localhost", "damotcai.onrender.com"):
+        if host in ("127.0.0.1", "localhost", "damotcai.id.vn", "www.damotcai.id.vn", "damotcai.onrender.com"):
             return origin
         req_host = (self.headers.get("Host") or "").split(":")[0].lower()
         if req_host and host == req_host:
@@ -264,6 +269,28 @@ class MacroHandler(BaseHTTPRequestHandler):
         self.send_header("X-Frame-Options", "SAMEORIGIN")
         self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
         self.send_header("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; "
+            "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+            "font-src 'self' https://fonts.gstatic.com data:; "
+            "img-src 'self' data: blob: https:; "
+            "connect-src 'self' https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com; "
+            "worker-src 'self'; "
+            "frame-ancestors 'self'; "
+            "base-uri 'self'; "
+            "form-action 'self'",
+        )
+        if (self.headers.get("X-Forwarded-Proto") or "").lower() == "https":
+            self.send_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+
+    def do_HEAD(self) -> None:
+        parsed = urlparse(self.path)
+        self.send_response(200 if parsed.path in ("/", "/api/health", "/manifest.json") else 204)
+        self.send_header("Content-Length", "0")
+        self._send_security_headers()
+        self.end_headers()
 
     def _read_json_body(self) -> dict:
         raw_len = (self.headers.get("Content-Length") or "0").strip()
@@ -384,13 +411,15 @@ class MacroHandler(BaseHTTPRequestHandler):
         if path == "/api/admin/status":
             pin = (self.headers.get("X-Admin-Pin") or "").strip()
             auth = admin_auth.get_auth_status(pin)
-            self._send_json({
-                "auth": auth,
-                "alerts": alert_daemon.get_status(),
-            })
+            out: dict = {"auth": auth}
+            if auth["authenticated"]:
+                out["alerts"] = alert_daemon.get_status()
+            self._send_json(out)
             return
 
         if path == "/api/integrity/rumors":
+            if not self._check_rate_limit("integrity_rumors", limit=20, window_seconds=60.0):
+                return
             try:
                 force = qs.get("force", ["0"])[0] in ("1", "true", "yes")
                 self._send_json(get_rumor_hub(force=force))
@@ -416,6 +445,8 @@ class MacroHandler(BaseHTTPRequestHandler):
             return
 
         if path.startswith("/api/integrity/check/"):
+            if not self._check_rate_limit("integrity_check", limit=25, window_seconds=60.0):
+                return
             raw_tk = unquote(path[len("/api/integrity/check/"):]).strip("/")
             try:
                 tk = validate_ticker(raw_tk)
@@ -859,6 +890,8 @@ class MacroHandler(BaseHTTPRequestHandler):
 
             if path == "/api/alerts/telegram":
                 if not self._check_rate_limit("telegram_alert", limit=5, window_seconds=60.0):
+                    return
+                if not self._require_admin():
                     return
                 res = send_telegram_alert(
                     bot_token=body.get("bot_token", ""),

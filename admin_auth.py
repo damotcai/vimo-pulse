@@ -39,5 +39,9 @@ def get_auth_status(candidate: str | None = None) -> dict[str, Any]:
     return {
         "authenticated": verify_pin(candidate),
         "custom_pin_set": is_custom,
-        "hint": "Biến môi trường VIMO_ADMIN_PIN đã được kích hoạt." if is_custom else "Đang dùng PIN mặc định local (1989). Hãy đặt VIMO_ADMIN_PIN trên VPS khi public.",
+        "hint": (
+            "Mã PIN Admin tùy chỉnh đã được kích hoạt."
+            if is_custom
+            else "Khuyến nghị đặt biến môi trường VIMO_ADMIN_PIN trên VPS để tăng cường bảo mật."
+        ),
     }
