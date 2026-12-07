@@ -218,7 +218,7 @@ class TestHardenedHTTPServer(unittest.TestCase):
         for _ in range(6):
             st, _, _ = self._request("POST", "/api/alerts/telegram", body=payload)
             statuses.append(st)
-        self.assertEqual(statuses[:5], [400, 400, 400, 400, 400])
+        self.assertEqual(statuses[:5], [401, 401, 401, 401, 401])
         self.assertEqual(statuses[5], 429)
 
     def test_gzip_compression_and_etag_304_on_static(self) -> None:

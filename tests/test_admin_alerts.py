@@ -49,6 +49,29 @@ class AdminAndAlertsTests(unittest.TestCase):
         self.assertTrue(alert_daemon._has_sent_today(key, day))
         self.assertFalse(alert_daemon._has_sent_today("other_key_never_sent", day))
 
+    def test_admin_hint_never_leaks_default_pin(self):
+        orig = os.environ.pop("VIMO_ADMIN_PIN", None)
+        try:
+            st = admin_auth.get_auth_status("")
+            self.assertFalse(st["authenticated"])
+            self.assertNotIn("1989", st["hint"])
+        finally:
+            if orig is not None:
+                os.environ["VIMO_ADMIN_PIN"] = orig
+
+    def test_vn_credit_rate_spectrum_6_blocks(self):
+        import vn_rates_sector_engine as vrse
+        sp = vrse.build_vn_credit_rate_spectrum(
+            {"summary": {"big4_avg_12m": 4.8, "tmcp_avg_12m": 5.6}},
+            sbv_refinancing=4.5,
+            vn_cpi_yoy=3.3,
+        )
+        for key in ("policy", "mortgage", "corporate_loan", "corporate_bond", "credit_card", "consumer_loan"):
+            self.assertIn(key, sp)
+        self.assertAlmostEqual(sp["policy"]["policy_spread"], -0.7, places=2)
+        self.assertGreater(sp["corporate_bond"]["bds_yield"], sp["corporate_bond"]["bank_yield"])
+        self.assertGreater(sp["mortgage"]["tmcp_24m"], sp["mortgage"]["big4_12m"])
+
 
 if __name__ == "__main__":
     unittest.main()
