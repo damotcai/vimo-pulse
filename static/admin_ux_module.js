@@ -419,11 +419,209 @@
     });
   }
 
+  // =========================================================================
+  // Global Smart Search (Accent-insensitive & Typo-tolerant: tỉ giá, lãi xuất...)
+  // =========================================================================
+  function normVi(str) {
+    return String(str || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/đ/g, "d")
+      .replace(/Đ/g, "d")
+      .toLowerCase()
+      .replace(/y/g, "i")
+      .replace(/x/g, "s")
+      .replace(/[^a-z0-9\s]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  const SEARCH_INDEX = [
+    { icon: "💱", title: "Tỷ giá USD/VND 3 Tầng (NHNN · NHTM · Tự do)", sub: "Vĩ mô Việt Nam · Chênh lệch chợ đen vs ngân hàng", tab: "fx", selector: "#sec-vn-fx-tiers", kw: "ty gia ti gia usd vnd cho den tu do ngoai hoi fx" },
+    { icon: "🏦", title: "Bảng Tỷ giá Vietcombank & USD/VND vs DXY", sub: "Vĩ mô Việt Nam · Mua tiền mặt / Chuyển khoản / Bán ra", tab: "fx", selector: "#vcb-usd-hero", kw: "ty gia ti gia vietcombank vcb dxy ngoai te eur jpy cny" },
+    { icon: "📊", title: "6 Nhóm Lãi suất Chi tiết VN (Mua nhà · DN · Trái phiếu · Thẻ)", sub: "Vĩ mô Việt Nam · Spread Chính sách · Lãi suất Thực · Giải thích", tab: "fx", selector: "#sec-vn-credit-spectrum", kw: "lai suat lai xuat mua nha bds doanh nghiep trai phieu the tin dung vay tieu dung spread tai cap von wacc" },
+    { icon: "🏛️", title: "Lãi suất 28 Ngân hàng Thương mại & Biểu đồ vs BĐS", sub: "Vĩ mô Việt Nam · Big4 vs TMCP · Kỳ hạn 3T–24T", tab: "fx", selector: "#vn-rates-sector-mount", kw: "lai suat lai xuat tiet kiem huy dong 28 ngan hang big4 tmcp bds vnreal" },
+    { icon: "💧", title: "Lãi suất Liên ngân hàng VN (Qua đêm ON · 1W · 2W)", sub: "Vĩ mô Việt Nam · Nhiệt kế thanh khoản hệ thống NHNN", tab: "fx", selector: "#sec-vn-interbank", kw: "lai suat lai xuat lien ngan hang qua dem vnibor nhnn sbv thanh khoan" },
+    { icon: "🥇", title: "Giá Vàng SJC · Vàng Nhẫn & Vàng Thế giới (XAU)", sub: "Vĩ mô Việt Nam · Chênh lệch SJC vs Thế giới", tab: "fx", selector: "#gold-updated-tag", kw: "vang sjc nhan xau gold gia vang" },
+    { icon: "🇺🇸", title: "Lãi suất Fed & FedWatch (Kỳ họp FOMC)", sub: "Vĩ mô Mỹ & Fed · Xác suất cắt/giữ/tăng lãi suất", tab: "rates", selector: "#chart-fedwatch", kw: "fed fedwatch fomc lai suat mi lai xuat my us" },
+    { icon: "📈", title: "Đường cong Lợi suất Mỹ (10Y – 2Y)", sub: "Vĩ mô Mỹ & Fed · Tín hiệu suy thoái", tab: "rates", selector: "#chart-yield", kw: "loi suat trai phieu mi yield curve 10y 2y suy thoai" },
+    { icon: "🔥", title: "Lạm phát Mỹ (CPI · Core PCE · PPI)", sub: "Vĩ mô Mỹ & Fed · Dữ liệu BLS & BEA", tab: "rates", selector: "#chart-inflation", kw: "lam phat cpi pce ppi inflation mi my" },
+    { icon: "🏭", title: "PMI Sản xuất & Dịch vụ · Việc làm Mỹ (Nonfarm)", sub: "Vĩ mô Mỹ & Fed · Sức khỏe kinh tế thực", tab: "rates", selector: "#chart-pmi", kw: "pmi ism nonfarm viec lam that nghiep labor" },
+    { icon: "📅", title: "Lịch Kinh tế Mỹ ★★★ & Tin Chính sách VN", sub: "Lịch công bố CPI, FOMC, NFP theo giờ VN", tab: "news", selector: null, kw: "lich kinh te tin tuc su kien fomc cpi nfp" },
+    { icon: "🛡️", title: "Bộ não Liêm chính · Sổ đen · Tin đồn NewF319 / Facebook", sub: "Lọc gian lận kinh doanh, đội lái úp bô & xả hàng sớm", tab: "integrity", selector: "#sec-integrity-shield", kw: "liem chinh gian lan lua dao so den tin don newf319 f319 facebook doi lai up bo ro ri pnj" },
+    { icon: "🧭", title: "Bản đồ Tư duy & Địa chính trị (Dầu Brent · VIX · USD/CNY)", sub: "Toàn cảnh 5 tầng Top-Down · Petrodollar · Hang Seng", tab: "mindmap", selector: null, kw: "ban do tu duy mindmap dia chinh tri dau brent vix hyg cny hang seng" },
+    { icon: "🎯", title: "Chiến lược Đầu tư & VN-Index (Tỷ trọng · Khối ngoại)", sub: "La bàn Vĩ mô · Phân bổ tài sản · Dòng tiền ngoại", tab: "strategy", selector: null, kw: "chien luoc vnindex vn index ty trong khoi ngoai phai sinh" },
+    { icon: "💎", title: "Siêu Bộ lọc Hội tụ 3-in-1 & Danh mục", sub: "Vĩ mô 25% × BCTC 40% × Wyckoff 35%", tab: "fusion", selector: null, kw: "hoi tu 3 in 1 danh muc portfolio backtest bao cao sang" },
+    { icon: "⚡", title: "Trading Ngắn hạn Pro (Nến EMA 34/89/200 · Radar Cực Xấu)", sub: "Đánh sóng ngắn hạn · 5 phương pháp kỹ thuật", tab: "trading", selector: null, kw: "trading ngan han nen ema 34 89 200 rsi macd bollinger cuc xau" },
+    { icon: "📉", title: "Wyckoff VSA × Vĩ mô", sub: "Phân tích dòng tiền tạo lập · Spring · Ice · Creek", tab: "wyckoff", selector: null, kw: "wyckoff vsa tich luy phan phoi spring ice creek" },
+    { icon: "📄", title: "BCTC × Vĩ mô Pro (Định giá 3 PP · Beneish M-Score)", sub: "Soi báo cáo tài chính · Định giá cổ phiếu", tab: "bctc", selector: null, kw: "bctc bao cao tai chinh dinh gia pe pb dcf beneish" },
+  ];
+
+  function jumpToSearchResult(item) {
+    const tabBtn = document.querySelector(`#workspace-tabs .ws-tab[data-tab="${item.tab}"]`);
+    if (tabBtn) tabBtn.click();
+    if (item.action === "integrity_check" && item.ticker) {
+      setTimeout(() => window.IntegrityModule?.checkTicker(item.ticker), 180);
+      return;
+    }
+    if (item.action === "trading_open" && item.ticker) {
+      setTimeout(() => {
+        const inp = document.getElementById("tr-ticker-input");
+        const form = document.getElementById("tr-search-form");
+        if (inp && form) {
+          inp.value = item.ticker;
+          form.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+        }
+      }, 220);
+      return;
+    }
+    if (item.selector) {
+      setTimeout(() => {
+        const target = document.querySelector(item.selector);
+        if (target) {
+          target.scrollIntoView({ behavior: "smooth", block: "center" });
+          target.classList.remove("vimo-search-flash");
+          void target.offsetWidth;
+          target.classList.add("vimo-search-flash");
+          setTimeout(() => target.classList.remove("vimo-search-flash"), 1700);
+        }
+      }, 220);
+    }
+  }
+
+  function initSmartSearch() {
+    const inp = document.getElementById("global-smart-search");
+    const dd = document.getElementById("smart-search-dropdown");
+    const wrap = document.getElementById("smart-search-wrap");
+    if (!inp || !dd || !wrap) return;
+
+    let activeIdx = 0;
+    let currentItems = [];
+
+    function computeMatches(raw) {
+      const q = normVi(raw);
+      if (!q) return SEARCH_INDEX.slice(0, 6);
+      const tokens = q.split(" ").filter(Boolean);
+      const scored = [];
+      for (const it of SEARCH_INDEX) {
+        const hay = normVi(`${it.title} ${it.sub} ${it.kw}`);
+        let pts = 0;
+        for (const tk of tokens) {
+          if (hay.includes(tk)) pts += 2;
+        }
+        if (hay.includes(q)) pts += 4;
+        if (pts > 0) scored.push({ pts, item: it });
+      }
+      scored.sort((a, b) => b.pts - a.pts);
+      const out = scored.slice(0, 7).map((s) => s.item);
+
+      // If user typed a 3-letter ticker (e.g. PNJ, FPT, VCB), add instant stock actions!
+      const rawUp = String(raw || "").trim().toUpperCase();
+      if (/^[A-Z0-9]{3}$/.test(rawUp)) {
+        out.unshift(
+          { icon: "🛡️", title: `Soi Liêm chính & Tin đồn mã ${rawUp}`, sub: "Kiểm tra Sổ đen · NewF319 · Xả hàng nội bộ", tab: "integrity", action: "integrity_check", ticker: rawUp },
+          { icon: "⚡", title: `Phân tích Trading Ngắn hạn ${rawUp}`, sub: "Biểu đồ Nến EMA 34/89/200 · Radar Cực Xấu", tab: "trading", action: "trading_open", ticker: rawUp }
+        );
+      }
+      return out.slice(0, 8);
+    }
+
+    const TAB_TAG = {
+      fx: "Vĩ mô VN",
+      rates: "Vĩ mô Mỹ",
+      news: "Lịch & Tin",
+      integrity: "Liêm chính",
+      mindmap: "Bản đồ",
+      strategy: "Chiến lược",
+      fusion: "3-in-1",
+      trading: "Trading",
+      wyckoff: "Wyckoff",
+      bctc: "BCTC",
+    };
+
+    function renderDropdown() {
+      currentItems = computeMatches(inp.value);
+      activeIdx = 0;
+      const head = `<div class="ss-dd-head"><span>⚡ TÌM NHANH TOÀN HỆ THỐNG</span><span>↑↓ · Enter</span></div>`;
+      if (!currentItems.length) {
+        dd.innerHTML = `${head}<div class="ss-empty">Không tìm thấy mục phù hợp. Thử gõ: <strong>tỷ giá</strong>, <strong>lãi suất</strong>, <strong>trái phiếu</strong>, <strong>vàng</strong>, <strong>PNJ</strong>...</div>`;
+      } else {
+        dd.innerHTML =
+          head +
+          currentItems
+            .map(
+              (it, i) => `
+            <button type="button" class="ss-item ${i === activeIdx ? "active" : ""}" data-ss-idx="${i}" role="option">
+              <span class="ss-ico">${esc(it.icon)}</span>
+              <span class="ss-txt">
+                <strong>${esc(it.title)}</strong>
+                <small>${esc(it.sub)}</small>
+              </span>
+              <span class="ss-tag">${esc(TAB_TAG[it.tab] || "Mở")}</span>
+            </button>`
+            )
+            .join("");
+      }
+      dd.classList.remove("hidden");
+      dd.querySelectorAll("[data-ss-idx]").forEach((btn) => {
+        btn.addEventListener("mousedown", (e) => {
+          e.preventDefault();
+          const idx = Number(btn.dataset.ssIdx);
+          if (currentItems[idx]) {
+            jumpToSearchResult(currentItems[idx]);
+            dd.classList.add("hidden");
+            inp.blur();
+          }
+        });
+      });
+    }
+
+    inp.addEventListener("focus", renderDropdown);
+    inp.addEventListener("input", renderDropdown);
+    inp.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        dd.classList.add("hidden");
+        inp.blur();
+        return;
+      }
+      if (!currentItems.length) return;
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        activeIdx = (activeIdx + 1) % currentItems.length;
+        dd.querySelectorAll(".ss-item").forEach((el, i) => el.classList.toggle("active", i === activeIdx));
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        activeIdx = (activeIdx - 1 + currentItems.length) % currentItems.length;
+        dd.querySelectorAll(".ss-item").forEach((el, i) => el.classList.toggle("active", i === activeIdx));
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        if (currentItems[activeIdx]) {
+          jumpToSearchResult(currentItems[activeIdx]);
+          dd.classList.add("hidden");
+          inp.blur();
+        }
+      }
+    });
+
+    document.addEventListener("click", (e) => {
+      if (!wrap.contains(e.target)) dd.classList.add("hidden");
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        inp.focus();
+        inp.select();
+      }
+    });
+  }
+
   function boot() {
     document.getElementById("btn-admin-lock")?.addEventListener("click", () => openModal());
     updateTopbarBtn();
     refreshAdminStatus();
     initMobileBottomNav();
+    initSmartSearch();
 
     // Load blacklist summary for 30s strip
     fetch("/api/integrity/blacklist", { cache: "no-store" })

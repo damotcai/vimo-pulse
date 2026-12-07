@@ -15,18 +15,18 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
-  <link rel="stylesheet" href="/static/styles.css?v=26" />
+  <link rel="stylesheet" href="/static/styles.css?v=28" />
   <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js" defer></script>
-  <script src="/static/bctc_module.js?v=26" defer></script>
-  <script src="/static/wyckoff_module.js?v=26" defer></script>
-  <script src="/static/pro_modules.js?v=26" defer></script>
-  <script src="/static/event_guard_module.js?v=26" defer></script>
-  <script src="/static/vn_rates_sector_module.js?v=26" defer></script>
-  <script src="/static/trading_module.js?v=26" defer></script>
-  <script src="/static/integrity_module.js?v=26" defer></script>
-  <script src="/static/admin_ux_module.js?v=26" defer></script>
-  <script src="/static/mindmap_module.js?v=26" defer></script>
-  <script src="/static/app.js?v=26" defer></script>
+  <script src="/static/bctc_module.js?v=28" defer></script>
+  <script src="/static/wyckoff_module.js?v=28" defer></script>
+  <script src="/static/pro_modules.js?v=28" defer></script>
+  <script src="/static/event_guard_module.js?v=28" defer></script>
+  <script src="/static/vn_rates_sector_module.js?v=28" defer></script>
+  <script src="/static/trading_module.js?v=28" defer></script>
+  <script src="/static/integrity_module.js?v=28" defer></script>
+  <script src="/static/admin_ux_module.js?v=28" defer></script>
+  <script src="/static/mindmap_module.js?v=28" defer></script>
+  <script src="/static/app.js?v=28" defer></script>
 </head>
 <body>
   <div class="app-shell" id="app-shell">
@@ -60,123 +60,112 @@
       </div>
 
       <nav class="sidebar-nav" id="workspace-tabs" role="tablist">
-        <div class="nav-group-label">1. QUYẾT ĐỊNH NHANH</div>
+        <div class="nav-group-label">QUYẾT ĐỊNH NHANH</div>
 
-        <button class="ws-tab active" data-tab="mindmap" data-tooltip="Bản đồ Tư duy Đầu tư (Phím M)" role="tab" aria-selected="true">
+        <button class="ws-tab active" data-tab="mindmap" data-tooltip="Bản đồ Tư duy Đầu tư" role="tab" aria-selected="true">
           <span class="ws-ico" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M12 7.5V12m0 0-5.5 4.8M12 12l5.5 4.8"/>
             </svg>
           </span>
           <span class="ws-label">Bản đồ Tư duy</span>
-          <span class="ws-key">M</span>
         </button>
 
-        <button class="ws-tab" data-tab="strategy" data-tooltip="Chiến lược & VN-Index (Phím 1)" role="tab" aria-selected="false">
+        <button class="ws-tab" data-tab="strategy" data-tooltip="Chiến lược & VN-Index" role="tab" aria-selected="false">
           <span class="ws-ico" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>
             </svg>
           </span>
           <span class="ws-label">Chiến lược &amp; VN-Index</span>
-          <span class="ws-key">1</span>
         </button>
 
-        <button class="ws-tab" data-tab="fusion" data-tooltip="Hội tụ 3-in-1 · Danh mục · Backtest (Phím 2)" role="tab" aria-selected="false">
+        <button class="ws-tab" data-tab="fusion" data-tooltip="Hội tụ 3-in-1 · Danh mục · Backtest" role="tab" aria-selected="false">
           <span class="ws-ico" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>
             </svg>
           </span>
           <span class="ws-label">Hội tụ 3-in-1 &amp; Danh mục</span>
-          <span class="ws-key">2</span>
         </button>
 
-        <button class="ws-tab" data-tab="integrity" data-tooltip="Bộ não Liêm chính · Tin đồn NewF319 / Facebook · Radar Rò rỉ (Phím I)" role="tab" aria-selected="false">
+        <button class="ws-tab" data-tab="integrity" data-tooltip="Bộ não Liêm chính · Tin đồn NewF319 / Facebook · Radar Rò rỉ" role="tab" aria-selected="false">
           <span class="ws-ico" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M12 8v4"/><path d="M12 16h.01"/>
             </svg>
           </span>
           <span class="ws-label">Liêm chính &amp; Tin đồn</span>
-          <span class="ws-key">I</span>
         </button>
 
-        <div class="nav-group-label" style="margin-top:10px">2. CỔ PHIẾU &amp; GIAO DỊCH</div>
+        <div class="nav-group-label" style="margin-top:10px">CỔ PHIẾU &amp; GIAO DỊCH</div>
 
-        <button class="ws-tab" data-tab="trading" data-tooltip="Trading Ngắn hạn · Nến EMA 34/89/200 (Phím 3)" role="tab" aria-selected="false">
+        <button class="ws-tab" data-tab="trading" data-tooltip="Trading Ngắn hạn · Nến EMA 34/89/200" role="tab" aria-selected="false">
           <span class="ws-ico" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M9 4v3m0 10v3M7 7h4v10H7zM17 3v5m0 8v5M15 8h4v8h-4z"/>
             </svg>
           </span>
           <span class="ws-label">Trading Ngắn hạn</span>
-          <span class="ws-key">3</span>
         </button>
 
-        <button class="ws-tab" data-tab="wyckoff" data-tooltip="Kỹ thuật Wyckoff × Vĩ mô (Phím 4)" role="tab" aria-selected="false">
+        <button class="ws-tab" data-tab="wyckoff" data-tooltip="Kỹ thuật Wyckoff × Vĩ mô" role="tab" aria-selected="false">
           <span class="ws-ico" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/>
             </svg>
           </span>
           <span class="ws-label">Wyckoff × Vĩ mô</span>
-          <span class="ws-key">4</span>
         </button>
 
-        <button class="ws-tab" data-tab="bctc" data-tooltip="BCTC · Định giá 3 PP & Beneish M-Score (Phím 5)" role="tab" aria-selected="false">
+        <button class="ws-tab" data-tab="bctc" data-tooltip="BCTC · Định giá 3 PP & Beneish M-Score" role="tab" aria-selected="false">
           <span class="ws-ico" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/>
             </svg>
           </span>
           <span class="ws-label">BCTC × Vĩ mô Pro</span>
-          <span class="ws-key">5</span>
         </button>
 
-        <div class="nav-group-label" style="margin-top:10px">3. VĨ MÔ GỐC (VN · MỸ)</div>
+        <div class="nav-group-label" style="margin-top:10px">VĨ MÔ GỐC (VN · MỸ)</div>
 
-        <button class="ws-tab" data-tab="fx" data-tooltip="Vĩ mô Việt Nam: Lãi suất 28 Bank · BĐS · LSLNH · Tỷ giá · Vàng (Phím 6)" role="tab" aria-selected="false">
+        <button class="ws-tab" data-tab="fx" data-tooltip="Vĩ mô Việt Nam: Lãi suất 28 Bank · Mua nhà · DN · Trái phiếu · Tỷ giá · Vàng" role="tab" aria-selected="false">
           <span class="ws-ico" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/>
             </svg>
           </span>
           <span class="ws-label">🇻🇳 Vĩ mô Việt Nam</span>
-          <span class="ws-key">6</span>
         </button>
 
-        <button class="ws-tab" data-tab="rates" data-tooltip="Vĩ mô Mỹ & Fed: FedWatch · Lợi suất · Lạm phát · PMI (Phím 7)" role="tab" aria-selected="false">
+        <button class="ws-tab" data-tab="rates" data-tooltip="Vĩ mô Mỹ & Fed: FedWatch · Lợi suất · Lạm phát · PMI" role="tab" aria-selected="false">
           <span class="ws-ico" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <line x1="3" y1="22" x2="21" y2="22"/><line x1="6" y1="18" x2="6" y2="11"/><line x1="10" y1="18" x2="10" y2="11"/><line x1="14" y1="18" x2="14" y2="11"/><line x1="18" y1="18" x2="18" y2="11"/><polygon points="12 2 20 7 4 7"/>
             </svg>
           </span>
           <span class="ws-label">🇺🇸 Vĩ mô Mỹ &amp; Fed</span>
-          <span class="ws-key">7</span>
         </button>
 
-        <button class="ws-tab" data-tab="news" data-tooltip="Lịch Kinh tế Mỹ 3★ & Tin Chính sách VN (Phím 8)" role="tab" aria-selected="false">
+        <button class="ws-tab" data-tab="news" data-tooltip="Lịch Kinh tế Mỹ 3★ & Tin Chính sách VN" role="tab" aria-selected="false">
           <span class="ws-ico" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
             </svg>
           </span>
           <span class="ws-label">Lịch Mỹ &amp; Tin VN</span>
-          <span class="ws-key">8</span>
         </button>
 
         <div class="nav-divider"></div>
         <div class="nav-group-label">CHẾ ĐỘ XEM</div>
 
-        <button class="ws-tab" data-tab="all" data-tooltip="Xem Toàn cảnh (Phím 0)" role="tab" aria-selected="false">
+        <button class="ws-tab" data-tab="all" data-tooltip="Xem Toàn cảnh" role="tab" aria-selected="false">
           <span class="ws-ico" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>
             </svg>
           </span>
           <span class="ws-label">Xem Toàn cảnh</span>
-          <span class="ws-key">0</span>
         </button>
       </nav>
 
@@ -209,6 +198,17 @@
               <span class="crumb-sep">/</span>
               <span class="crumb-active" id="active-view-title">Bản đồ Tư duy Đầu tư</span>
             </div>
+          </div>
+
+          <div class="smart-search-wrap" id="smart-search-wrap">
+            <span class="ss-lead-ico" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
+              </svg>
+            </span>
+            <input type="text" id="global-smart-search" class="smart-search-input" autocomplete="off" spellcheck="false" placeholder="Tìm tỷ giá, lãi suất, PNJ..." aria-label="Tìm nhanh chỉ số hoặc mã cổ phiếu" />
+            <kbd class="ss-kbd">Ctrl K</kbd>
+            <div class="smart-search-dropdown hidden" id="smart-search-dropdown" role="listbox"></div>
           </div>
 
           <div class="header-actions">
@@ -2053,30 +2053,7 @@
               </div>
             </div>
 
-            <div class="pro-alert-grid">
-              <div class="panel">
-                <div class="panel-head compact">
-                  <div>
-                    <h3 class="panel-title">🚀 Gửi Báo cáo &amp; Cảnh báo qua Telegram Bot</h3>
-                    <p class="panel-sub">Bot Token &amp; Chat ID chỉ lưu cục bộ trên trình duyệt của bạn (không lưu trên server)</p>
-                  </div>
-                </div>
-                <div class="tg-form-grid">
-                  <label>Telegram Bot Token (từ @BotFather)
-                    <input type="password" id="tg-bot-token" class="search-input mono" placeholder="123456789:ABCdef..." />
-                  </label>
-                  <label>Telegram Chat ID (từ @userinfobot)
-                    <input type="text" id="tg-chat-id" class="search-input mono" placeholder="VD: 591234567 hoặc -100..." />
-                  </label>
-                </div>
-                <div class="controls-row mt-sm">
-                  <button type="button" class="btn-icon" id="btn-tg-save">Lưu cấu hình</button>
-                  <button type="button" class="btn-icon" id="btn-tg-test">Gửi tin thử</button>
-                  <button type="button" class="btn-primary" id="btn-tg-send-brief">🚀 Gửi Bản tin Sáng ngay</button>
-                </div>
-                <div class="bctc-status-msg hidden mt-sm" id="tg-status-msg"></div>
-              </div>
-
+            <div class="pro-alert-grid" style="grid-template-columns:1fr">
               <div class="panel">
                 <div class="panel-head compact">
                   <div>

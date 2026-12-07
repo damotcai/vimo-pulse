@@ -1,5 +1,5 @@
 /* VĨ MÔ PULSE Service Worker (v22) — Network-First Shell Cache, Live APIs Never Stale */
-const CACHE_NAME = "vimo-pulse-shell-v26";
+const CACHE_NAME = "vimo-pulse-shell-v28b";
 const SHELL_ASSETS = [
   "/",
   "/manifest.json",
@@ -25,8 +25,8 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
-  // Never intercept non-GET or live API requests
-  if (event.request.method !== "GET" || url.pathname.startsWith("/api/")) {
+  // Never intercept non-GET, cross-origin CDNs (ECharts/Fonts), or live API requests
+  if (event.request.method !== "GET" || url.origin !== self.location.origin || url.pathname.startsWith("/api/")) {
     return;
   }
   event.respondWith(

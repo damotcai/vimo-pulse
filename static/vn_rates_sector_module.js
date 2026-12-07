@@ -349,6 +349,134 @@
           </div>
           <div class="panel-footnote">Nguồn: CafeF (Biểu lãi suất huy động niêm yết NHTM) · Ô tô đỏ là kỳ hạn ≥ 6.0%/năm — ngưỡng bắt đầu tạo áp lực mạnh lên lãi suất cho vay BĐS.</div>
         </div>
+
+        ${(() => {
+          const sp = payload.credit_spectrum;
+          if (!sp) return "";
+          const pol = sp.policy || {};
+          const mtg = sp.mortgage || {};
+          const corp = sp.corporate_loan || {};
+          const bond = sp.corporate_bond || {};
+          const cc = sp.credit_card || {};
+          const cons = sp.consumer_loan || {};
+          const pTone = pol.tone === "good" ? "good" : pol.tone === "bad" ? "bad" : "warn";
+          return `
+        <div class="panel mt-sm" id="sec-vn-credit-spectrum">
+          <div class="panel-head compact">
+            <div>
+              <h3 class="panel-title">📊 Toàn cảnh 6 Nhóm Lãi suất Chi tiết Việt Nam (Điều hành · Mua nhà · Doanh nghiệp · Trái phiếu · Thẻ &amp; Tiêu dùng)</h3>
+              <p class="panel-sub">Neo động trực tiếp theo lãi suất tái cấp vốn NHNN &amp; biểu huy động 28 NHTM thực tế — giúp đo chi phí vốn WACC và sức ép nợ xấu từng ngành</p>
+            </div>
+            <span class="mm-pill ${pTone}">${esc(pol.stance || "")}</span>
+          </div>
+
+          <!-- 1. Spread Chính sách & Lãi suất Thực -->
+          <div class="vrs-kpi-strip" style="margin-bottom:12px">
+            <div class="vrs-kpi">
+              <span>LS Tái cấp vốn NHNN</span>
+              <strong class="mono">${esc(fmtPct(pol.sbv_refinancing))}</strong>
+            </div>
+            <div class="vrs-kpi">
+              <span>TK 12T Bình quân</span>
+              <strong class="mono">${esc(fmtPct(pol.avg_deposit_12m))}</strong>
+            </div>
+            <div class="vrs-kpi ${pol.policy_spread < -1.0 ? "hot" : ""}">
+              <span>Spread Chính sách (TCV – TK12T)</span>
+              <strong class="mono">${esc(fmtSigned(pol.policy_spread, 2, "%"))}</strong>
+            </div>
+            <div class="vrs-kpi">
+              <span>Lãi suất Thực (TK12T – CPI ${esc(pol.vn_cpi_yoy)}%)</span>
+              <strong class="mono" style="color:${pol.real_deposit_rate >= 1.5 ? "#34d399" : "#fbbf24"}">${esc(fmtSigned(pol.real_deposit_rate, 2, "%"))}</strong>
+            </div>
+          </div>
+
+          <!-- 2..6. Grid 5 Khối Lãi suất Chi tiết + Hộp giải thích thu gọn -->
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px">
+            <div style="padding:14px;border-radius:12px;border:1px solid var(--border);background:var(--bg-card)">
+              <div style="font-weight:800;font-size:13.5px;margin-bottom:8px">🏠 Lãi suất Cho vay Mua nhà</div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12.5px">
+                <div><span style="color:var(--text-muted)">Big4 12T:</span> <strong class="mono" style="color:#34d399">${esc(fmtPct(mtg.big4_12m))}</strong></div>
+                <div><span style="color:var(--text-muted)">Big4 24T:</span> <strong class="mono">${esc(fmtPct(mtg.big4_24m))}</strong></div>
+                <div><span style="color:var(--text-muted)">TMCP 12T:</span> <strong class="mono" style="color:#fbbf24">${esc(fmtPct(mtg.tmcp_12m))}</strong></div>
+                <div><span style="color:var(--text-muted)">TMCP 24T:</span> <strong class="mono" style="color:#fb7185">${esc(fmtPct(mtg.tmcp_24m))}</strong></div>
+              </div>
+              <div style="font-size:11.5px;color:var(--text-muted);margin-top:6px">Thả nổi sau ưu đãi: ${esc(mtg.floating_margin)}</div>
+              <details style="margin-top:8px;font-size:12px;color:var(--text-muted)">
+                <summary style="cursor:pointer;color:var(--accent);font-weight:600">📖 Giải thích &amp; Ngưỡng cho nhà đầu tư BĐS</summary>
+                <div style="margin-top:6px;line-height:1.5">
+                  • <strong>Dùng khi nào:</strong> So sánh lực cầu mua nhà ở thực &amp; áp lực trả nợ người mua nhà.<br/>
+                  • <strong>Ngưỡng:</strong> &lt;10% 🟢 kích cầu BĐS mạnh · 10–12% ⚠️ trung tính · &gt;13% 🔴 đóng băng thanh khoản BĐS.
+                </div>
+              </details>
+            </div>
+
+            <div style="padding:14px;border-radius:12px;border:1px solid var(--border);background:var(--bg-card)">
+              <div style="font-weight:800;font-size:13.5px;margin-bottom:8px">🏢 Lãi suất Cho vay Doanh nghiệp</div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12.5px">
+                <div><span style="color:var(--text-muted)">Ngắn hạn (&lt;1N):</span> <strong class="mono" style="color:#38bdf8">${esc(fmtPct(corp.short_term))}</strong></div>
+                <div><span style="color:var(--text-muted)">Dài hạn (&gt;1N):</span> <strong class="mono" style="color:#fbbf24">${esc(fmtPct(corp.long_term))}</strong></div>
+              </div>
+              <div style="font-size:11.5px;color:var(--text-muted);margin-top:6px">Biên SME / ngành rủi ro: ${esc(corp.sme_premium)}</div>
+              <details style="margin-top:8px;font-size:12px;color:var(--text-muted)">
+                <summary style="cursor:pointer;color:var(--accent);font-weight:600">📖 Giải thích &amp; Ngưỡng chi phí vốn (WACC)</summary>
+                <div style="margin-top:6px;line-height:1.5">
+                  • <strong>Dùng khi nào:</strong> Đo trực tiếp gánh nặng chi phí lãi vay của DN sản xuất, thép, bán lẻ trên sàn.<br/>
+                  • <strong>Ngưỡng:</strong> Khi lãi vay dài hạn &gt;11%, tránh DN có tỷ lệ Nợ vay / VCSH &gt; 1.2x.
+                </div>
+              </details>
+            </div>
+
+            <div style="padding:14px;border-radius:12px;border:1px solid var(--border);background:var(--bg-card)">
+              <div style="font-weight:800;font-size:13.5px;margin-bottom:8px">📈 Lợi suất Trái phiếu Doanh nghiệp</div>
+              <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;font-size:12px">
+                <div><span style="color:var(--text-muted)">Ngân hàng</span><br/><strong class="mono" style="color:#38bdf8">${esc(fmtPct(bond.bank_yield))}</strong></div>
+                <div><span style="color:var(--text-muted)">BĐS</span><br/><strong class="mono" style="color:#fb7185">${esc(fmtPct(bond.bds_yield))}</strong></div>
+                <div><span style="color:var(--text-muted)">TB Thị trường</span><br/><strong class="mono">${esc(fmtPct(bond.market_avg))}</strong></div>
+              </div>
+              <div style="font-size:11.5px;color:#fbbf24;margin-top:6px">Đánh giá BĐS: <strong>${esc(bond.bds_stress)}</strong></div>
+              <details style="margin-top:8px;font-size:12px;color:var(--text-muted)">
+                <summary style="cursor:pointer;color:var(--accent);font-weight:600">📖 Giải thích &amp; Rủi ro đảo nợ Trái phiếu</summary>
+                <div style="margin-top:6px;line-height:1.5">
+                  • <strong>Cái này là gì:</strong> Chi phí phát hành trái phiếu thực tế trên HNX/VBMA (không có bảo hiểm tiền gửi).<br/>
+                  • <strong>Ngưỡng:</strong> Lợi suất TP BĐS &gt;11.5% báo hiệu áp lực tái tài trợ cao — soi kỹ mục nợ đến hạn trong tab BCTC Pro.
+                </div>
+              </details>
+            </div>
+
+            <div style="padding:14px;border-radius:12px;border:1px solid var(--border);background:var(--bg-card)">
+              <div style="font-weight:800;font-size:13.5px;margin-bottom:8px">💳 Lãi suất Thẻ tín dụng</div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12.5px">
+                <div><span style="color:var(--text-muted)">Danh nghĩa:</span> <strong class="mono" style="color:#fbbf24">${esc(fmtPct(cc.nominal))}</strong></div>
+                <div><span style="color:var(--text-muted)">Thực tế (+phí):</span> <strong class="mono" style="color:#fb7185">${esc(fmtPct(cc.effective))}</strong></div>
+              </div>
+              <div style="font-size:11.5px;color:var(--text-muted);margin-top:6px">${esc(cc.note)}</div>
+              <details style="margin-top:8px;font-size:12px;color:var(--text-muted)">
+                <summary style="cursor:pointer;color:var(--accent);font-weight:600">📖 Giải thích &amp; Ngưỡng cảnh báo</summary>
+                <div style="margin-top:6px;line-height:1.5">
+                  • <strong>Chú ý:</strong> Mức lãi cao nhất hệ thống; phản ánh biên NIM bán lẻ nhưng tăng mạnh nợ quá hạn khi kinh tế chậm lại.<br/>
+                  • <strong>Ngưỡng:</strong> &lt;20% 🟢 · 20–30% ⚠️ · &gt;30% 🔴 (bẫy nợ quay vòng).
+                </div>
+              </details>
+            </div>
+
+            <div style="padding:14px;border-radius:12px;border:1px solid var(--border);background:var(--bg-card)">
+              <div style="font-weight:800;font-size:13.5px;margin-bottom:8px">🛒 Lãi suất Cho vay Tiêu dùng</div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12.5px">
+                <div><span style="color:var(--text-muted)">Danh nghĩa:</span> <strong class="mono" style="color:#fbbf24">${esc(fmtPct(cons.nominal))}</strong></div>
+                <div><span style="color:var(--text-muted)">Thực tế (+phí):</span> <strong class="mono" style="color:#fb7185">${esc(fmtPct(cons.effective))}</strong></div>
+              </div>
+              <div style="font-size:11.5px;color:var(--text-muted);margin-top:6px">${esc(cons.note)}</div>
+              <details style="margin-top:8px;font-size:12px;color:var(--text-muted)">
+                <summary style="cursor:pointer;color:var(--accent);font-weight:600">📖 Giải thích &amp; Tác động cổ phiếu Bank</summary>
+                <div style="margin-top:6px;line-height:1.5">
+                  • <strong>Dùng khi nào:</strong> Đánh giá sức khỏe cầu tiêu dùng &amp; chi phí trích lập dự phòng của VPB (FE Credit), HDB (HD Saison), MBB (MCredit).<br/>
+                  • <strong>Ngưỡng:</strong> &lt;15% 🟢 · 15–25% ⚠️ · &gt;25% 🔴 rủi ro nợ xấu tăng.
+                </div>
+              </details>
+            </div>
+          </div>
+        </div>`;
+        })()}
       </section>
     `;
 
