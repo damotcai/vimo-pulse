@@ -59,6 +59,7 @@ from fusion_engine import (
 from security_utils import SlidingWindowRateLimiter, get_logger, validate_ticker
 import admin_auth
 import alert_daemon
+import crypto_engine
 
 logger = get_logger("server")
 
@@ -457,6 +458,16 @@ class MacroHandler(BaseHTTPRequestHandler):
                 self._send_json(_record_or_get_monthly_visits(increment=do_hit, user_agent=ua))
             except Exception as exc:
                 self._send_internal_error("GET /api/visits", exc)
+            return
+
+        if path == "/api/crypto/overview":
+            if not self._check_rate_limit("crypto_overview", limit=30, window_seconds=60.0):
+                return
+            try:
+                force = qs.get("force", ["0"])[0] in ("1", "true", "yes")
+                self._send_json(crypto_engine.get_crypto_overview(force=force))
+            except Exception as exc:
+                self._send_internal_error("GET /api/crypto/overview", exc)
             return
 
         if path == "/api/admin/status":

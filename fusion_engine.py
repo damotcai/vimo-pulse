@@ -1058,6 +1058,21 @@ def build_morning_brief(
             tg_lines.append(f"• {al['title']}")
 
     tg_lines.append("")
+    try:
+        import crypto_engine
+        cr = crypto_engine.get_crypto_overview(force=False)
+        maj = {c["symbol"]: c for c in (cr.get("majors") or [])}
+        btc = maj.get("BTC") or {}
+        eth = maj.get("ETH") or {}
+        fng = cr.get("fear_greed") or {}
+        if btc.get("price_usd"):
+            btc_s = f"BTC ${btc['price_usd']:,.0f} ({btc.get('chg_24h_pct', 0):+.1f}%)"
+            eth_s = f" · ETH ${eth['price_usd']:,.0f} ({eth.get('chg_24h_pct', 0):+.1f}%)" if eth.get("price_usd") else ""
+            fng_s = f" · F&G {fng['value']}/100" if fng.get("value") is not None else ""
+            tg_lines.append(f"🪙 <b>CRYPTO 24/7:</b> {btc_s}{eth_s}{fng_s}")
+    except Exception:
+        pass
+
     tg_lines.append("<i>© 2026 Bản quyền thuộc về hoainguyen · VĨ MÔ PULSE</i>")
 
     return {

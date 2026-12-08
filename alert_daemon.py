@@ -275,6 +275,19 @@ def run_macro_shock_job(force: bool = False) -> dict[str, Any]:
     if lt.get("spread_free_bank") is not None and float(lt["spread_free_bank"]) >= 650:
         shocks.append(("shock:usd_spread", f"• <b>USD Tự do vs NHTM</b>: Chênh lệch vọt lên +{int(lt['spread_free_bank']):,}₫ (áp lực tỷ giá!)"))
 
+    # 4. BTC Shock Alert (|24h| >= 5.0%)
+    try:
+        import crypto_engine
+        cr = crypto_engine.get_crypto_overview(force=False)
+        btc = next((c for c in (cr.get("majors") or []) if c.get("symbol") == "BTC"), None)
+        if btc and btc.get("price_usd") and btc.get("chg_24h_pct") is not None and abs(float(btc["chg_24h_pct"])) >= 5.0:
+            shocks.append((
+                "shock:btc_24h",
+                f"• <b>Bitcoin (BTC) biến động mạnh</b>: ${btc['price_usd']:,.0f} ({float(btc['chg_24h_pct']):+.2f}% / 24h) — Chú ý hiệu ứng lan tỏa Risk-On/Off!",
+            ))
+    except Exception:
+        pass
+
     fresh = [(k, line) for k, line in shocks if force or not _has_sent_today(k, today)]
     if not fresh:
         return {"sent": False, "shocks_count": 0}
