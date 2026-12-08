@@ -309,6 +309,22 @@
     const score = st.total_score ?? 50;
     const stance = (st.stance && (st.stance.short || st.stance.label)) || "Trung tính";
     const macroCol = score >= 65 ? "#34d399" : score >= 45 ? "#fbbf24" : "#fb7185";
+    const sd = st.score_delta || null;
+    const deltaVal = sd && typeof sd.delta === "number" ? sd.delta : 0;
+    const deltaBadge =
+      deltaVal > 0
+        ? ` <span class="mono" style="font-size:11.5px;padding:1px 6px;border-radius:6px;background:rgba(16,185,129,0.18);color:#34d399">+${deltaVal}đ</span>`
+        : deltaVal < 0
+          ? ` <span class="mono" style="font-size:11.5px;padding:1px 6px;border-radius:6px;background:rgba(244,63,94,0.18);color:#fb7185">${deltaVal}đ</span>`
+          : "";
+    let macroReasonSub = "Bấm xem Chiến lược & Tỷ trọng ↗";
+    if (sd && deltaVal !== 0 && Array.isArray(sd.reasons) && sd.reasons.length) {
+      const topR = sd.reasons[0];
+      macroReasonSub =
+        topR.delta != null
+          ? `Vì ${topR.name} (${topR.delta > 0 ? "+" : ""}${topR.delta}đ) · Xem chi tiết ↗`
+          : `${sd.headline} ↗`;
+    }
 
     const vniTicker = (dash.ticker || []).find((t) => /vn-index/i.test(t.label || t.symbol || ""));
     const vniObj = (dash.vn_market && (dash.vn_market.vnindex || (dash.vn_market.indices && dash.vn_market.indices.VNINDEX))) || {};
@@ -343,8 +359,8 @@
       <div class="cio-30s-grid">
         <button type="button" class="cio-30s-card" data-jump-tab="strategy">
           <div class="cio-30s-lbl">🌡️ VĨ MÔ 30 GIÂY</div>
-          <div class="cio-30s-val" style="color:${macroCol}">${esc(score)}/100 · ${esc(stance)}</div>
-          <div class="cio-30s-sub">Bấm xem Chiến lược &amp; Tỷ trọng ↗</div>
+          <div class="cio-30s-val" style="color:${macroCol}">${esc(score)}/100${deltaBadge} · ${esc(stance)}</div>
+          <div class="cio-30s-sub">${esc(macroReasonSub)}</div>
         </button>
         <button type="button" class="cio-30s-card" data-jump-tab="fusion">
           <div class="cio-30s-lbl">💎 VN-INDEX &amp; HỘI TỤ</div>
@@ -616,12 +632,31 @@
     });
   }
 
+  function initMonthlyVisits() {
+    const el = document.getElementById("footer-monthly-views");
+    if (!el) return;
+    const sessKey = "vimo_visit_counted_sess";
+    const already = sessionStorage.getItem(sessKey) === "1";
+    const url = already ? "/api/visits" : "/api/visits?hit=1";
+    fetch(url, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!d || typeof d.month_views !== "number") return;
+        sessionStorage.setItem(sessKey, "1");
+        const mViews = d.month_views.toLocaleString("vi-VN");
+        const tViews = Number(d.total_views || d.month_views).toLocaleString("vi-VN");
+        el.textContent = `👁️ Lượt xem tháng ${d.month_label}: ${mViews} · Tổng: ${tViews}`;
+      })
+      .catch(() => {});
+  }
+
   function boot() {
     document.getElementById("btn-admin-lock")?.addEventListener("click", () => openModal());
     updateTopbarBtn();
     refreshAdminStatus();
     initMobileBottomNav();
     initSmartSearch();
+    initMonthlyVisits();
 
     // Load blacklist summary for 30s strip
     fetch("/api/integrity/blacklist", { cache: "no-store" })

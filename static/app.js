@@ -503,6 +503,41 @@
     $("#strategy-score-tag").textContent = `${st.total_score} / 100 điểm`;
     $("#strategy-summary-action").textContent = st.summary_action || "";
 
+    // v29: Transparent Macro Score Delta Attribution ("Vì sao tăng/giảm X điểm?")
+    const actionEl = $("#strategy-summary-action");
+    if (actionEl && st.score_delta) {
+      const sd = st.score_delta;
+      let box = document.getElementById("macro-score-delta-box");
+      if (!box) {
+        box = document.createElement("div");
+        box.id = "macro-score-delta-box";
+        actionEl.insertAdjacentElement("afterend", box);
+      }
+      const dCol = sd.delta > 0 ? t.emerald : sd.delta < 0 ? t.rose : t.muted;
+      const dBg = sd.delta > 0 ? "rgba(16,185,129,0.09)" : sd.delta < 0 ? "rgba(244,63,94,0.09)" : "rgba(148,163,184,0.08)";
+      const dBd = sd.delta > 0 ? "rgba(16,185,129,0.34)" : sd.delta < 0 ? "rgba(244,63,94,0.34)" : "rgba(148,163,184,0.25)";
+      const reasonsHtml = (sd.reasons || []).length
+        ? sd.reasons
+            .slice(0, 5)
+            .map((r) => {
+              const rCol = r.delta != null ? (r.delta > 0 ? t.emerald : t.rose) : (r.tone === "good" ? t.emerald : r.tone === "bad" ? t.rose : t.amber);
+              const dTag = r.delta != null
+                ? `<strong class="mono" style="color:${rCol}">${r.delta > 0 ? "+" : ""}${r.delta}đ</strong> (${r.prev_score} → ${r.cur_score}/${r.max || 20})`
+                : `<strong class="mono" style="color:${rCol}">${r.cur_score}/${r.max || 20}</strong>`;
+              return `<div style="font-size:12px;line-height:1.45;margin-top:4px">• <strong>${esc(r.name)}</strong> ${dTag}: <span style="color:var(--text-muted)">${esc(r.note || "")}</span></div>`;
+            })
+            .join("")
+        : `<div style="font-size:12px;color:var(--text-muted);margin-top:4px">Các trụ cột Vĩ mô chưa thay đổi điểm so với mốc gần nhất.</div>`;
+      box.innerHTML = `
+        <div style="margin-top:10px;padding:10px 12px;border-radius:10px;border:1px solid ${dBd};background:${dBg}">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+            <strong style="font-size:12.5px;color:${dCol}">🔍 Giải trình Biến động Điểm: ${esc(sd.headline || "")}</strong>
+            <span class="mono" style="font-size:11.5px;font-weight:700;color:${dCol}">${esc(sd.delta_label || "0đ")}</span>
+          </div>
+          ${reasonsHtml}
+        </div>`;
+    }
+
     // Sync Sidebar Footer Score Box
     const sbVal = $("#sb-score-val");
     const sbSub = $("#sb-score-sub");
@@ -3129,7 +3164,9 @@
     const sbSub = $("#sb-score-sub");
     if (sbVal) {
       const sc = st.total_score ?? 50;
-      sbVal.textContent = `${sc}/100`;
+      const d = st.score_delta && st.score_delta.delta ? st.score_delta.delta : 0;
+      const dTxt = d > 0 ? ` (+${d})` : d < 0 ? ` (${d})` : "";
+      sbVal.textContent = `${sc}/100${dTxt}`;
       sbVal.style.color = sc >= 70 ? "var(--emerald, #34d399)" : sc >= 45 ? "var(--amber, #fbbf24)" : "var(--rose, #fb7185)";
     }
     if (sbSub) {
