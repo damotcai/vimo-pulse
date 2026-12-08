@@ -72,6 +72,74 @@ class AdminAndAlertsTests(unittest.TestCase):
         self.assertGreater(sp["corporate_bond"]["bds_yield"], sp["corporate_bond"]["bank_yield"])
         self.assertGreater(sp["mortgage"]["tmcp_24m"], sp["mortgage"]["big4_12m"])
 
+    def test_macro_score_delta_attribution(self):
+        import macro_fetcher as mf
+        # Seed a clean previous-day snapshot in memory/DB for deterministic delta test
+        snap = mf.macro_db.get_source_snapshot("macro_pillar_history_v1")
+        orig_hist = dict(snap.get("data") or {}) if isinstance(snap, dict) else {}
+        try:
+            mf.macro_db.save_source_snapshot(
+                "macro_pillar_history_v1",
+                {
+                    "2026-01-01": {
+                        "total_score": 25,
+                        "raw_total_score": 25,
+                        "event_penalty": 0.0,
+                        "pillars": {
+                            "growth": {"name": "Tăng trưởng & PMI", "score": 6.0, "note": "PMI ổn"},
+                            "inflation": {"name": "Kiểm soát Lạm phát", "score": 5.0, "note": "CPI cao"},
+                            "monetary": {"name": "Fed & Lợi suất", "score": 5.0, "note": "Fed giữ lãi"},
+                            "fx": {"name": "Tỷ giá & Khối ngoại", "score": 4.0, "note": "Khối ngoại bán"},
+                            "tech": {"name": "Xu hướng VN-Index", "score": 5.0, "note": "VNI dưới MA50"},
+                        },
+                    }
+                },
+                latest_date="2026-01-01",
+            )
+            cur_pillars = [
+                {"key": "growth", "name": "Tăng trưởng & PMI", "score": 6.0, "max": 20, "note": "PMI ổn"},
+                {"key": "inflation", "name": "Kiểm soát Lạm phát", "score": 5.0, "max": 20, "note": "CPI cao"},
+                {"key": "monetary", "name": "Fed & Lợi suất", "score": 5.0, "max": 20, "note": "Fed giữ lãi"},
+                {"key": "fx", "name": "Tỷ giá & Khối ngoại", "score": 4.5, "max": 20, "note": "Khối ngoại mua nhẹ"},
+                {"key": "tech", "name": "Xu hướng VN-Index", "score": 6.5, "max": 20, "note": "VNI hồi phục"},
+            ]
+            sd = mf._compute_macro_score_delta(27, 27, cur_pillars, {"score_penalty": 0.0})
+            self.assertEqual(sd["delta"], 2)
+            self.assertEqual(sd["delta_label"], "+2đ")
+            self.assertEqual(sd["reasons"][0]["key"], "tech")
+            self.assertEqual(sd["reasons"][0]["delta"], 1.5)
+            self.assertEqual(sd["reasons"][1]["key"], "fx")
+            self.assertEqual(sd["reasons"][1]["delta"], 0.5)
+        finally:
+            if orig_hist:
+                mf.macro_db.save_source_snapshot("macro_pillar_history_v1", orig_hist)
+
+    def test_top_down_macro_storm_veto_blocks_buy_in_fusion(self):
+        import fusion_engine as fe
+        # Even with great BCTC (80) & Wyckoff MARKUP, macro_score=25 (<35) MUST NEVER say DIAMOND or ACCUMULATE!
+        tier = fe._classify_triple_convergence(
+            triple_score=78.0,
+            bctc_score=80.0,
+            macro_fit=70.0,
+            upside_pct=25.0,
+            wy_stage="MARKUP",
+            wy_score=80.0,
+            macro_score=25.0,
+            latest_ev_kind="bull",
+        )
+        self.assertNotIn(tier["tier_code"], ("DIAMOND", "ACCUMULATE"))
+        self.assertIn("Chờ Bão Vĩ mô", tier["tier_label"])
+
+    def test_monthly_visit_counter_and_bot_filter(self):
+        import server
+        before = server._record_or_get_monthly_visits(increment=False)
+        # Bot UA must NOT increment
+        bot_res = server._record_or_get_monthly_visits(increment=True, user_agent="Googlebot/2.1")
+        self.assertEqual(bot_res["month_views"], before["month_views"])
+        # Normal browser UA increments by 1
+        after = server._record_or_get_monthly_visits(increment=True, user_agent="Mozilla/5.0 Chrome/128.0")
+        self.assertEqual(after["month_views"], before["month_views"] + 1)
+
 
 if __name__ == "__main__":
     unittest.main()
