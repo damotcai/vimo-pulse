@@ -3565,9 +3565,17 @@ def compute_investment_strategy(data: dict[str, Any]) -> dict[str, Any]:
         {"key": "tech", "name": "Xu hướng VN-Index", "score": s_tech, "max": 20, "note": tech_note},
     ]
 
+    score_delta = _compute_macro_score_delta(
+        total_score=total_score,
+        raw_total_score=raw_total_score,
+        pillars=pillars,
+        event_guard=event_guard,
+    )
+
     return {
         "total_score": total_score,
         "raw_total_score": raw_total_score,
+        "score_delta": score_delta,
         "stance": stance,
         "summary_action": summary_action,
         "pillars": pillars,
@@ -3575,6 +3583,154 @@ def compute_investment_strategy(data: dict[str, Any]) -> dict[str, Any]:
         "sector_playbook": sector_playbook,
         "triggers": triggers,
         "event_guard": event_guard,
+    }
+
+
+def _compute_macro_score_delta(
+    total_score: int,
+    raw_total_score: int,
+    pillars: list[dict[str, Any]],
+    event_guard: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """
+    Giải trình minh bạch biến động Điểm Vĩ mô so với ngày gần nhất trước đó:
+    Lưu snapshot 5 trụ cột mỗi ngày vào SQLite (macro_pillar_history_v1),
+    tính chính xác Δ từng trụ cột + Event Guard để người xem biết rõ VÌ SAO tăng/giảm.
+    """
+    today_ymd = _now_vn().strftime("%Y-%m-%d")
+    eg_pen = round(float((event_guard or {}).get("score_penalty") or 0.0), 1)
+
+    snap = macro_db.get_source_snapshot("macro_pillar_history_v1")
+    hist: dict[str, Any] = dict(snap.get("data") or {}) if isinstance(snap, dict) and isinstance(snap.get("data"), dict) else {}
+
+    # Find latest previous date (< today_ymd)
+    prev_dates = sorted(d for d in hist.keys() if d < today_ymd)
+    prev_date = prev_dates[-1] if prev_dates else None
+    prev_entry = hist.get(prev_date) if prev_date else None
+
+    # Fallback to macro_score_history table if pillar snapshot hasn't recorded yesterday yet
+    prev_total_fallback = None
+    prev_date_fallback = None
+    if prev_entry is None:
+        try:
+            rows = macro_db.load_macro_score_history(limit=10)
+            for row in reversed(rows):
+                d_row = str(row.get("date_ymd") or "")
+                if d_row and d_row < today_ymd:
+                    prev_total_fallback = int(round(float(row.get("total_score") or total_score)))
+                    prev_date_fallback = d_row
+                    break
+        except Exception:
+            pass
+
+    def _fmt_d(ymd: str | None) -> str:
+        if not ymd or len(ymd) < 10:
+            return ""
+        return f"{ymd[8:10]}/{ymd[5:7]}/{ymd[0:4]}"
+
+    reasons: list[dict[str, Any]] = []
+    if isinstance(prev_entry, dict):
+        prev_total = int(round(float(prev_entry.get("total_score") or total_score)))
+        delta_total = total_score - prev_total
+        prev_pillars = prev_entry.get("pillars") or {}
+        for p in pillars:
+            k = p["key"]
+            cur_s = round(float(p["score"]), 1)
+            old_p = prev_pillars.get(k) or {}
+            old_s = round(float(old_p.get("score", cur_s)), 1)
+            diff = round(cur_s - old_s, 1)
+            if abs(diff) >= 0.1:
+                reasons.append({
+                    "key": k,
+                    "name": p["name"],
+                    "delta": diff,
+                    "prev_score": old_s,
+                    "cur_score": cur_s,
+                    "max": p["max"],
+                    "note": p["note"],
+                    "tone": "good" if diff > 0 else "bad",
+                })
+        prev_pen = round(float(prev_entry.get("event_penalty") or 0.0), 1)
+        pen_diff = round(prev_pen - eg_pen, 1)  # lower penalty = positive score impact
+        if abs(pen_diff) >= 0.1:
+            reasons.append({
+                "key": "event_guard",
+                "name": "Khiên Sự kiện FOMC / CPI",
+                "delta": pen_diff,
+                "prev_score": -prev_pen,
+                "cur_score": -eg_pen,
+                "max": 0,
+                "note": (event_guard or {}).get("headline") or "Điều chỉnh điểm phạt vùng bão tin Mỹ.",
+                "tone": "good" if pen_diff > 0 else "bad",
+            })
+        reasons.sort(key=lambda r: abs(r["delta"]), reverse=True)
+        compare_label = _fmt_d(prev_date)
+    elif prev_total_fallback is not None:
+        prev_total = prev_total_fallback
+        delta_total = total_score - prev_total
+        compare_label = _fmt_d(prev_date_fallback)
+        # No per-pillar snapshot from yesterday yet — list current weakest/strongest pillars transparently
+        for p in sorted(pillars, key=lambda x: float(x["score"])):
+            reasons.append({
+                "key": p["key"],
+                "name": p["name"],
+                "delta": None,
+                "prev_score": None,
+                "cur_score": round(float(p["score"]), 1),
+                "max": p["max"],
+                "note": p["note"],
+                "tone": "good" if float(p["score"]) >= 13 else "bad" if float(p["score"]) <= 7 else "warn",
+            })
+    else:
+        prev_total = total_score
+        delta_total = 0
+        compare_label = ""
+
+    if delta_total > 0:
+        sign_lbl = f"+{delta_total}đ"
+        tone = "good"
+        headline = f"Tăng +{delta_total} điểm so với {compare_label} ({prev_total} → {total_score}/100)"
+    elif delta_total < 0:
+        sign_lbl = f"{delta_total}đ"
+        tone = "bad"
+        headline = f"Giảm {delta_total} điểm so với {compare_label} ({prev_total} → {total_score}/100)"
+    else:
+        sign_lbl = "0đ"
+        tone = "neutral"
+        headline = (
+            f"Đi ngang so với {compare_label} (giữ nguyên {total_score}/100)"
+            if compare_label
+            else f"Điểm Vĩ mô hiện tại: {total_score}/100 (đang ghi nhận mốc so sánh cho phiên mai)"
+        )
+
+    # Save today's snapshot (prune to latest 30 days)
+    hist[today_ymd] = {
+        "total_score": total_score,
+        "raw_total_score": raw_total_score,
+        "event_penalty": eg_pen,
+        "pillars": {
+            p["key"]: {"name": p["name"], "score": round(float(p["score"]), 1), "note": p["note"]}
+            for p in pillars
+        },
+    }
+    if len(hist) > 30:
+        for old_d in sorted(hist.keys())[:-30]:
+            hist.pop(old_d, None)
+    try:
+        macro_db.save_source_snapshot("macro_pillar_history_v1", hist, latest_date=today_ymd)
+    except Exception:
+        pass
+
+    return {
+        "today_vn": _fmt_d(today_ymd),
+        "prev_date_vn": compare_label,
+        "prev_total": prev_total,
+        "cur_total": total_score,
+        "delta": delta_total,
+        "delta_label": sign_lbl,
+        "tone": tone,
+        "headline": headline,
+        "reasons": reasons,
     }
 
 

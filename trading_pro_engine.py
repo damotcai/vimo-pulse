@@ -541,6 +541,11 @@ def analyze_trading_bars(
         action_tone = "rose"
     elif is_extreme:
         action, action_tone = "🛑 CỰC XẤU · CẤM BẮT ĐÁY", "rose"
+    elif macro_score is not None and macro_score < 35.0:
+        if bear_count >= 3 or score < 40:
+            action, action_tone = "🛑 TRÁNH / HẠ TỶ TRỌNG (BÃO VĨ MÔ)", "rose"
+        else:
+            action, action_tone = "🛡️ QUAN SÁT · CHỜ BÃO VĨ MÔ QUA (CẤM MUA ĐUỔI)", "amber"
     elif bull_count >= 4 and score >= 75:
         action, action_tone = "MUA MẠNH (HỘI TỤ CAO)", "emerald"
     elif bull_count >= 3 and score >= 62:

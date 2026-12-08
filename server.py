@@ -76,6 +76,46 @@ VALID_SECTIONS = {"INCOME_STATEMENT", "BALANCE_SHEET", "CASH_FLOW", "NOTE"}
 VALID_SCENARIOS = {"live", "dovish", "shock"}
 
 _rate_limiter = SlidingWindowRateLimiter(max_keys=2048)
+_visits_lock = threading.Lock()
+_BOT_UA_TOKENS = ("bot", "crawler", "spider", "curl/", "wget/", "python-urllib", "uptime", "headless")
+
+
+def _record_or_get_monthly_visits(increment: bool = False, user_agent: str = "") -> dict:
+    from datetime import datetime, timedelta, timezone
+    vn_now = datetime.now(timezone(timedelta(hours=7)))
+    ym = vn_now.strftime("%Y-%m")
+    ym_label = vn_now.strftime("%m/%Y")
+    ua_low = (user_agent or "").lower()
+    is_bot = any(tok in ua_low for tok in _BOT_UA_TOKENS)
+
+    with _visits_lock:
+        snap = macro_db.get_source_snapshot("site_views_monthly_v1")
+        data = dict(snap.get("data") or {}) if isinstance(snap, dict) and isinstance(snap.get("data"), dict) else {}
+        months: dict[str, int] = {str(k): int(v) for k, v in (data.get("months") or {}).items()}
+        total = int(data.get("total") or sum(months.values()))
+        if increment and not is_bot:
+            months[ym] = int(months.get(ym, 0)) + 1
+            total += 1
+            if len(months) > 24:
+                for old_k in sorted(months.keys())[:-24]:
+                    months.pop(old_k, None)
+            macro_db.save_source_snapshot(
+                "site_views_monthly_v1",
+                {"months": months, "total": total, "updated_at_vn": vn_now.strftime("%d/%m/%Y %H:%M")},
+                latest_date=ym,
+            )
+        cur_month_views = int(months.get(ym, 0))
+        history = [
+            {"ym": k, "label": f"{k[5:7]}/{k[0:4]}" if len(k) == 7 else k, "views": months[k]}
+            for k in sorted(months.keys(), reverse=True)[:6]
+        ]
+        return {
+            "month_key": ym,
+            "month_label": ym_label,
+            "month_views": cur_month_views,
+            "total_views": total,
+            "history": history,
+        }
 
 _EXTRA_ALLOWED_ORIGINS = {
     o.strip().rstrip("/")
@@ -406,6 +446,17 @@ class MacroHandler(BaseHTTPRequestHandler):
 
         if path == "/api/db/status":
             self._send_json(macro_db.get_db_stats())
+            return
+
+        if path == "/api/visits":
+            do_hit = qs.get("hit", ["0"])[0] in ("1", "true", "yes")
+            if do_hit and not self._check_rate_limit("visits_hit", limit=12, window_seconds=60.0):
+                return
+            try:
+                ua = self.headers.get("User-Agent") or ""
+                self._send_json(_record_or_get_monthly_visits(increment=do_hit, user_agent=ua))
+            except Exception as exc:
+                self._send_internal_error("GET /api/visits", exc)
             return
 
         if path == "/api/admin/status":

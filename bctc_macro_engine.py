@@ -2288,7 +2288,15 @@ def analyze_company_with_macro(
                 "Giải ngân chậm 3 đợt 20–30–50% do La bàn Vĩ mô đang thận trọng."
             )
             alloc_range = f"8% – 12% tài sản (trụ cột trong ngân sách CP {eq_budget}%)"
-        elif fused_score >= 66 and upside >= 0.14 and macro_fit_score >= 52:
+        elif m_sc < 35 and fused_score >= 58:
+            verdict, verdict_code = "🛡️ GIỮ TIỀN · CHỜ BÃO VĨ MÔ QUA (WAIT)", "HOLD"
+            should_invest = (
+                f"KHÔNG MUA / KHÔNG GOM DẦN LÚC NÀY — Dù BCTC cơ bản tốt ({pure_bctc_score:.0f}/100), "
+                f"Vĩ mô đang Báo Xấu cực đoan ({m_sc}/100, Fed {macro['fed_bias']}) gây biến động mạnh trên toàn thị trường. "
+                "Đưa vào danh sách theo dõi, chỉ giải ngân khi Vĩ mô hồi phục ≥40đ & VN-Index tạo đáy cân bằng."
+            )
+            alloc_range = "0% mua mới (giữ tiền mặt phòng thủ)"
+        elif (not risk_off_macro) and fused_score >= 66 and upside >= 0.14 and macro_fit_score >= 52:
             verdict, verdict_code = "GOM TỪNG PHẦN THẬN TRỌNG (ACCUMULATE)", "ACCUMULATE"
             should_invest = (
                 f"CHỈ GOM RẢI LỆNH KHI RUNG LẮC — Nền tảng BCTC tốt nhưng bối cảnh vĩ mô ({m_sc}/100, VIX {macro['vix']:.1f}) "

@@ -121,9 +121,40 @@ def _classify_triple_convergence(
     macro_score: float,
     latest_ev_kind: str,
 ) -> dict[str, str]:
-    """Phân loại cổ phiếu theo Hội tụ 3 Trụ cột: Vĩ mô × BCTC × Wyckoff VSA."""
+    """Phân loại cổ phiếu theo Hội tụ 3 Trụ cột: Vĩ mô × BCTC × Wyckoff VSA (có Khóa Bão Vĩ mô Top-Down)."""
+    # HARD TOP-DOWN MACRO STORM VETO: Vĩ mô cực xấu (< 35đ · Fed thắt chặt / Risk-Off nặng)
+    # → TUYỆT ĐỐI KHÔNG khuyến nghị MUA MẠNH hay GOM DẦN — ưu tiên giữ tiền mặt & quan sát!
+    if macro_score < 35.0:
+        if (bctc_score >= 54.0 or upside_pct >= 8.0) and wy_stage in ("ACCUMULATION", "MARKUP"):
+            return {
+                "tier_code": "VALUE_TRAP",
+                "tier_label": "🛡️ Chờ Bão Vĩ mô (Giữ tiền)",
+                "tier_tone": "amber",
+                "action": (
+                    f"KHÔNG MUA / KHÔNG GOM DẦN LÚC NÀY — Doanh nghiệp tốt nhưng Vĩ mô đang Báo Xấu ({macro_score:.0f}/100, Fed thắt chặt), "
+                    "rủi ro biến động toàn cầu cực mạnh. Chỉ đưa vào danh sách theo dõi, chờ Vĩ mô hồi phục ≥40đ & VN-Index tạo đáy cân bằng!"
+                ),
+            }
+        if bctc_score >= 60.0 or upside_pct >= 12.0:
+            return {
+                "tier_code": "VALUE_TRAP",
+                "tier_label": "⚠️ Bẫy Giá trị · Bão Vĩ mô",
+                "tier_tone": "amber",
+                "action": (
+                    f"CẤM BẮT DAO RƠI — Vĩ mô cực xấu ({macro_score:.0f}/100) cộng với Wyckoff đang yếu. Đứng ngoài bảo toàn vốn!"
+                ),
+            }
+        return {
+            "tier_code": "AVOID",
+            "tier_label": "🛑 Phòng thủ / Đứng ngoài",
+            "tier_tone": "rose",
+            "action": f"ĐỨNG NGOÀI TUYỆT ĐỐI — Vĩ mô Báo Xấu ({macro_score:.0f}/100) & thiếu đồng thuận dòng tiền tạo lập.",
+        }
+
+    # SOFT MACRO CAUTION (35 <= macro_score < 48): Cấm gắn nhãn Kim cương giải ngân trọng tâm
     if (
-        triple_score >= 66.0
+        macro_score >= 48.0
+        and triple_score >= 66.0
         and bctc_score >= 60.0
         and wy_stage in ("ACCUMULATION", "MARKUP")
         and upside_pct >= 0.0
@@ -132,13 +163,23 @@ def _classify_triple_convergence(
             "tier_code": "DIAMOND",
             "tier_label": "💎 Hội tụ Kim cương",
             "tier_tone": "emerald",
-            "action": "ƯU TIÊN GIẢI NGÂN TRỌNG TÂM — Đủ 3 trụ: BCTC tốt + Định giá hấp dẫn + Wyckoff dòng tiền vào.",
+            "action": "ƯU TIÊN GIẢI NGÂN TRỌNG TÂM — Đủ 3 trụ: Vĩ mô thuận + BCTC tốt + Wyckoff dòng tiền vào.",
         }
     if (
         wy_stage in ("ACCUMULATION", "MARKUP")
         and (bctc_score >= 54.0 or upside_pct >= 8.0)
         and triple_score >= 52.0
     ):
+        if macro_score < 48.0:
+            return {
+                "tier_code": "ACCUMULATE",
+                "tier_label": "🎯 Theo dõi / Thăm dò nhỏ",
+                "tier_tone": "amber",
+                "action": (
+                    f"CHỈ THĂM DÒ NHỎ ≤15% (KHÔNG MARGIN) — BCTC & Wyckoff tích cực nhưng Vĩ mô còn yếu ({macro_score:.0f}/100). "
+                    "Tuyệt đối không mua đuổi, chỉ canh hỗ trợ sâu."
+                ),
+            }
         return {
             "tier_code": "ACCUMULATE",
             "tier_label": "🎯 Canh gom Hội tụ",
