@@ -3572,10 +3572,20 @@ def compute_investment_strategy(data: dict[str, Any]) -> dict[str, Any]:
         event_guard=event_guard,
     )
 
+    dual_horizon = _compute_dual_horizon_macro(
+        s_growth=s_growth,
+        s_infl=s_infl,
+        s_mon=s_mon,
+        s_fx=s_fx,
+        s_tech=s_tech,
+        event_guard=event_guard,
+    )
+
     return {
         "total_score": total_score,
         "raw_total_score": raw_total_score,
         "score_delta": score_delta,
+        "dual_horizon": dual_horizon,
         "stance": stance,
         "summary_action": summary_action,
         "pillars": pillars,
@@ -3583,6 +3593,84 @@ def compute_investment_strategy(data: dict[str, Any]) -> dict[str, Any]:
         "sector_playbook": sector_playbook,
         "triggers": triggers,
         "event_guard": event_guard,
+    }
+
+
+def _compute_dual_horizon_macro(
+    s_growth: float,
+    s_infl: float,
+    s_mon: float,
+    s_fx: float,
+    s_tech: float,
+    event_guard: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """
+    Tư duy Vĩ mô 2 Tầng Thời gian (hoainguyen CIO Standard):
+      1. Nền Vĩ mô Chu kỳ — Dài hạn (6–12 tháng): Tăng trưởng PMI + Lạm phát + Chính sách Fed & 10Y-2Y.
+         Ổn định, chậm, không bị nhiễu bởi rung lắc từng phiên.
+      2. Nhịp Thị trường & Thanh khoản — Ngắn hạn (1–4 tuần): Tỷ giá & Khối ngoại + Xu hướng VN-Index - Khiên FOMC/CPI.
+         Đo chính xác thời điểm giải ngân & áp lực rủi ro ngắn hạn.
+    """
+    eg_pen = float((event_guard or {}).get("score_penalty") or 0.0)
+    # Trọng số chuẩn CIO cho Chứng khoán: Tiền tệ/Fed (40%) + Lạm phát (35%) + Tăng trưởng PMI (25%)
+    # (Chứng khoán cần TIỀN RẺ & LẠM PHÁT ỔN ĐỊNH; PMI nóng nhưng lạm phát cao + Fed giữ lãi cao là pha Quá nhiệt, KHÔNG phải Chu kỳ Thuận!)
+    weighted_cycle = ((0.25 * s_growth + 0.35 * s_infl + 0.40 * s_mon) / 20.0) * 100.0
+    overheat_capped = False
+    if s_infl < 11.0 and s_mon < 11.0:
+        # Cả Lạm phát lẫn Tiền tệ đều đang xấu -> Khóa trần <= 44đ (vùng Đỏ/Thắt chặt, không để PMI nóng kéo điểm lên vùng Xanh hay Chuyển pha!)
+        weighted_cycle = min(weighted_cycle, 44.0)
+        overheat_capped = True
+    elif s_mon < 9.0 or s_infl < 8.5:
+        weighted_cycle = min(weighted_cycle, 52.0)
+
+    cycle_score = int(round(_clamp(weighted_cycle, 5.0, 100.0)))
+    pulse_score = int(round(_clamp(((s_fx + s_tech) / 40.0) * 100.0 - eg_pen, 5.0, 100.0)))
+
+    cycle_tone = "good" if cycle_score >= 55 else "bad" if cycle_score < 45 else "warn"
+    pulse_tone = "good" if pulse_score >= 55 else "bad" if pulse_score < 45 else "warn"
+    if overheat_capped:
+        cycle_lbl = "Quá nhiệt · Tiền đắt"
+    else:
+        cycle_lbl = "Chu kỳ Thuận" if cycle_score >= 55 else "Chu kỳ Thắt chặt" if cycle_score < 45 else "Chu kỳ Chuyển pha"
+    pulse_lbl = "Dòng tiền Khỏe" if pulse_score >= 55 else "Rủi ro / Rung lắc" if pulse_score < 45 else "Giằng co"
+
+    if cycle_score >= 55 and pulse_score >= 55:
+        q_code = "MAIN_UPTREND"
+        q_label = "🚀 ĐÁNH LỚN · SÓNG CHÍNH"
+        q_tone = "good"
+        q_action = "Cả Nền Vĩ mô dài hạn lẫn Nhịp ngắn hạn cùng đồng thuận xanh — ưu tiên giải ngân trọng tâm 65–85% cổ phiếu dẫn sóng."
+    elif cycle_score >= 55 and pulse_score < 45:
+        q_code = "BUY_THE_DIP"
+        q_label = "🎯 RUNG LẮC CƠ HỘI · GOM LÕI"
+        q_tone = "accent"
+        q_action = "Nền Vĩ mô dài hạn tốt nhưng thị trường chỉnh ngắn hạn — canh nhịp rung lắc gom từng phần cổ phiếu BCTC đầu ngành."
+    elif cycle_score < 45 and pulse_score >= 55:
+        q_code = "TPLUS_BOUNCE"
+        q_label = "⚡ SÓNG HỒI T+ NHỎ (≤ 20–25%)"
+        q_tone = "warn"
+        q_action = "Nền Vĩ mô dài hạn còn xấu nhưng dòng tiền ngắn hạn bật hồi — chỉ lướt T+ tỷ trọng nhỏ ≤20–25%, CẤM margin & CẤM gom tích sản dài hạn."
+    elif cycle_score < 45 and pulse_score < 45:
+        q_code = "EXTREME_DEFENSE"
+        q_label = "🛡️ PHÒNG THỦ CỰC ĐOAN · GIỮ TIỀN"
+        q_tone = "bad"
+        q_action = "Cả Chu kỳ dài hạn lẫn Nhịp ngắn hạn cùng báo xấu — giữ tiền mặt/vàng phòng thủ, không mua đuổi, chờ tạo đáy cân bằng."
+    else:
+        q_code = "TRANSITION"
+        q_label = "⚖️ CHUYỂN PHA · CHỌN LỌC"
+        q_tone = "warn"
+        q_action = "Vĩ mô đang chuyển pha phân hóa — chỉ giải ngân chọn lọc tỷ trọng vừa phải (30–45%), bám sát nhóm ngành hút tiền."
+
+    return {
+        "cycle_score": cycle_score,
+        "cycle_label": cycle_lbl,
+        "cycle_tone": cycle_tone,
+        "pulse_score": pulse_score,
+        "pulse_label": pulse_lbl,
+        "pulse_tone": pulse_tone,
+        "quadrant_code": q_code,
+        "quadrant_label": q_label,
+        "quadrant_tone": q_tone,
+        "quadrant_action": q_action,
     }
 
 
@@ -4296,6 +4384,22 @@ def build_dashboard(force: bool = False, mode: str = "smart", user_check: bool =
         "vn_bank_sector_rates": vn_bank_sector_rates,
     }
     payload["strategy"] = compute_investment_strategy(payload)
+    try:
+        from macro_brain_engine import compute_macro_brain, sync_strategy_allocation_with_brain
+        btc_24h = None
+        try:
+            import crypto_engine
+            c_snap = crypto_engine.get_crypto_overview(force=False)
+            for item in (c_snap.get("majors") or []):
+                if item.get("symbol") == "BTC":
+                    btc_24h = item.get("pct_24h")
+                    break
+        except Exception:
+            pass
+        payload["macro_brain"] = compute_macro_brain(payload, crypto_btc_24h=btc_24h)
+        sync_strategy_allocation_with_brain(payload["strategy"], payload["macro_brain"])
+    except Exception as exc:
+        logger.warning("macro_brain compute failed: %s", exc)
     payload["briefing"] = generate_morning_briefing(payload)
 
     # Record daily Macro Compass score + Geopolitics & Commercial Bank 12M Rate into SQLite/Turso history

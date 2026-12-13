@@ -32,6 +32,7 @@ from bctc_macro_engine import (
     scrape_universe,
 )
 from db_store import macro_db
+from macro_brain_engine import compute_macro_brain
 from macro_fetcher import build_dashboard, fetch_calendar_fast, fetch_watchlist_stocks, get_cached_dashboard
 from trading_pro_engine import analyze_trading_ticker, scan_trading_universe
 from fraud_shield_engine import (
@@ -60,6 +61,7 @@ from security_utils import SlidingWindowRateLimiter, get_logger, validate_ticker
 import admin_auth
 import alert_daemon
 import crypto_engine
+import sector_flow_engine
 
 logger = get_logger("server")
 
@@ -468,6 +470,27 @@ class MacroHandler(BaseHTTPRequestHandler):
                 self._send_json(crypto_engine.get_crypto_overview(force=force))
             except Exception as exc:
                 self._send_internal_error("GET /api/crypto/overview", exc)
+            return
+
+        if path == "/api/sector-flow":
+            if not self._check_rate_limit("sector_flow", limit=30, window_seconds=60.0):
+                return
+            try:
+                force = qs.get("force", ["0"])[0] in ("1", "true", "yes")
+                self._send_json(sector_flow_engine.get_sector_money_flow(force=force))
+            except Exception as exc:
+                self._send_internal_error("GET /api/sector-flow", exc)
+            return
+
+        if path == "/api/macro-brain":
+            if not self._check_rate_limit("macro_brain", limit=30, window_seconds=60.0):
+                return
+            try:
+                dash = get_cached_dashboard() or build_dashboard(force=False, mode="smart")
+                brain = dash.get("macro_brain") or compute_macro_brain(dash)
+                self._send_json(brain)
+            except Exception as exc:
+                self._send_internal_error("GET /api/macro-brain", exc)
             return
 
         if path == "/api/admin/status":

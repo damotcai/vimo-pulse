@@ -189,6 +189,14 @@ def run_morning_brief_job(force: bool = False) -> dict[str, Any]:
     html_msg = brief.get("telegram_html") or ""
     if not html_msg:
         raise RuntimeError("Không tạo được nội dung Bản tin Sáng.")
+    try:
+        from macro_brain_engine import compute_macro_brain, format_brain_telegram_block
+        brain_obj = dash.get("macro_brain") or compute_macro_brain(dash, persist_history=False)
+        brain_block = format_brain_telegram_block(brain_obj)
+        if brain_block:
+            html_msg = f"{brain_block}\n\n{html_msg}"
+    except Exception:
+        pass
     res = _dispatch_telegram(html_msg, title="Bản tin Sáng CIO 08:30")
     _mark_sent_today("morning_brief", today)
     _LAST_RUN_INFO["last_morning_sent_date"] = today
