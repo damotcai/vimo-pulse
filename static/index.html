@@ -15,19 +15,21 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
-  <link rel="stylesheet" href="/static/styles.css?v=31" />
+  <link rel="stylesheet" href="/static/styles.css?v=34" />
   <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js" defer></script>
-  <script src="/static/bctc_module.js?v=31" defer></script>
-  <script src="/static/wyckoff_module.js?v=31" defer></script>
-  <script src="/static/pro_modules.js?v=31" defer></script>
-  <script src="/static/event_guard_module.js?v=31" defer></script>
-  <script src="/static/vn_rates_sector_module.js?v=31" defer></script>
-  <script src="/static/trading_module.js?v=31" defer></script>
-  <script src="/static/integrity_module.js?v=31" defer></script>
-  <script src="/static/admin_ux_module.js?v=31" defer></script>
-  <script src="/static/crypto_module.js?v=31" defer></script>
-  <script src="/static/mindmap_module.js?v=31" defer></script>
-  <script src="/static/app.js?v=31" defer></script>
+  <script src="/static/bctc_module.js?v=34" defer></script>
+  <script src="/static/wyckoff_module.js?v=34" defer></script>
+  <script src="/static/pro_modules.js?v=34" defer></script>
+  <script src="/static/event_guard_module.js?v=34" defer></script>
+  <script src="/static/vn_rates_sector_module.js?v=34" defer></script>
+  <script src="/static/trading_module.js?v=34" defer></script>
+  <script src="/static/integrity_module.js?v=34" defer></script>
+  <script src="/static/admin_ux_module.js?v=34" defer></script>
+  <script src="/static/crypto_module.js?v=34" defer></script>
+  <script src="/static/sector_flow_module.js?v=34" defer></script>
+  <script src="/static/macro_brain_module.js?v=35" defer></script>
+  <script src="/static/mindmap_module.js?v=34" defer></script>
+  <script src="/static/app.js?v=34" defer></script>
 </head>
 <body>
   <div class="app-shell" id="app-shell">
@@ -81,13 +83,13 @@
           <span class="ws-label">Chiến lược &amp; VN-Index</span>
         </button>
 
-        <button class="ws-tab" data-tab="fusion" data-tooltip="Hội tụ 3-in-1 · Danh mục · Backtest" role="tab" aria-selected="false">
+        <button class="ws-tab" data-tab="fusion" data-tooltip="Hội tụ 3-in-1 · Dòng tiền Ngành · Backtest" role="tab" aria-selected="false">
           <span class="ws-ico" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>
             </svg>
           </span>
-          <span class="ws-label">Hội tụ 3-in-1 &amp; Danh mục</span>
+          <span class="ws-label">Hội tụ 3-in-1 &amp; Dòng tiền</span>
         </button>
 
         <button class="ws-tab" data-tab="integrity" data-tooltip="Bộ não Liêm chính · Tin đồn NewF319 / Facebook · Radar Rò rỉ" role="tab" aria-selected="false">
@@ -293,6 +295,7 @@
             <div id="mindmap-root-mount" class="mm-container">
               <div class="vimo-loading-box"><span class="vimo-spinner"></span><span>Đang vẽ bản đồ tư duy vĩ mô &amp; địa chính trị trực tuyến...</span></div>
             </div>
+            <div id="macro-brain-mount"></div>
           </section>
         </div>
 
@@ -1991,68 +1994,8 @@
             </div>
           </section>
 
-          <!-- SECTION B: REAL PORTFOLIO TRACKER & AUTOMATED RISK GUARD -->
-          <section class="section">
-            <div class="section-head">
-              <div>
-                <h2 class="section-title">💼 Nhật ký Danh mục Thực tế &amp; Cảnh báo Quản trị Rủi ro (Risk Guard)</h2>
-                <p class="section-desc">Lưu riêng tư trên trình duyệt của bạn — tự tính Lãi/Lỗ (P&amp;L) realtime, kiểm tra ngưỡng thủng Ice Wyckoff, chạm vùng Chốt lời BCTC &amp; tỷ trọng ngành</p>
-              </div>
-              <div class="controls-row">
-                <button type="button" class="btn-icon" id="btn-pf-sample">Tải mẫu thử</button>
-                <button type="button" class="btn-icon" id="btn-pf-eval">Tính P&amp;L Live</button>
-                <button type="button" class="btn-icon" id="btn-pf-export">Xuất JSON</button>
-                <button type="button" class="btn-icon" id="btn-pf-import">Nhập JSON</button>
-                <input type="file" id="pf-file-input" accept=".json" class="hidden" />
-              </div>
-            </div>
-
-            <div class="panel">
-              <div class="pf-form-grid">
-                <input type="text" id="pf-inp-ticker" class="wl-input mono" placeholder="Mã CP (VD: FPT)" maxlength="10" />
-                <input type="number" id="pf-inp-qty" class="search-input mono" placeholder="Số lượng (CP)" min="1" step="100" />
-                <input type="number" id="pf-inp-avg" class="search-input mono" placeholder="Giá vốn (VND, vd: 95000)" min="100" step="100" />
-                <input type="text" id="pf-inp-note" class="search-input" placeholder="Ghi chú / Luận điểm mua..." maxlength="100" />
-                <button type="button" id="btn-pf-add" class="btn-primary">+ Lưu vị thế</button>
-              </div>
-              <div class="bctc-status-msg hidden mt-sm" id="pf-status-msg"></div>
-              <div class="bctc-kpi-strip mt-sm" id="pf-totals-strip"></div>
-
-              <div class="table-wrap mt-sm">
-                <table class="data-table mono-nums bctc-matrix-table" id="table-portfolio">
-                  <thead>
-                    <tr>
-                      <th>Mã</th>
-                      <th>KL · Tỷ trọng</th>
-                      <th>Giá vốn</th>
-                      <th>Thị giá Live</th>
-                      <th>Lãi / Lỗ (P&amp;L)</th>
-                      <th>Pha Wyckoff</th>
-                      <th>Stop Ice / TP1</th>
-                      <th>Risk Guard</th>
-                      <th>Thao tác</th>
-                    </tr>
-                  </thead>
-                  <tbody></tbody>
-                </table>
-              </div>
-
-              <div class="grid-2-rates mt-sm">
-                <div class="subcard">
-                  <div class="subcard-head">
-                    <span class="subcard-title">Cảnh báo Quản trị Rủi ro Tự động (Risk Guard)</span>
-                  </div>
-                  <div class="bctc-flags-list" id="pf-alerts-list"></div>
-                </div>
-                <div class="subcard">
-                  <div class="subcard-head">
-                    <span class="subcard-title">Cơ cấu Tỷ trọng Ngành Thực tế</span>
-                  </div>
-                  <div class="chart-box chart-sm" id="chart-pf-sectors" style="height:245px"></div>
-                </div>
-              </div>
-            </div>
-          </section>
+          <!-- SECTION B: SECTOR MONEY FLOW ROTATION RADAR (v32) -->
+          <div id="sector-flow-mount"></div>
 
           <!-- SECTION C: REALTIME ALERTS (BROWSER + TELEGRAM) & PWA INSTALL -->
           <section class="section">

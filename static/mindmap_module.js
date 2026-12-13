@@ -559,6 +559,8 @@
         side: "left",
         icon: "🌍",
         title: "Vĩ mô Mỹ & Fed",
+        horizon: "DÀI HẠN · 6–12T",
+        horizonTone: "long",
         subtitle: eg.has_upcoming_event ? `FOMC ${eg.event_date_vn} (${eg.days_until}d)` : "FedWatch · CPI · US10Y",
         children: b1Children,
       },
@@ -567,6 +569,8 @@
         side: "left",
         icon: "⚔️",
         title: "Địa chính trị & Petro",
+        horizon: "TRUNG HẠN · 1–3T",
+        horizonTone: "mid",
         subtitle: geo.available ? `An toàn ${geo.score}/100 · ${geo.severity || "LIVE"}` : "Dầu Brent · Vàng × DXY",
         children: b2Children,
       },
@@ -575,6 +579,8 @@
         side: "right",
         icon: "🇻🇳",
         title: "Nội tại Việt Nam",
+        horizon: "TRUNG HẠN · 1–3T",
+        horizonTone: "mid",
         subtitle: "Tỷ giá · LSLNH · PMI",
         children: b3Children,
       },
@@ -583,6 +589,8 @@
         side: "right",
         icon: "📊",
         title: "VN-Index & Kéo trụ",
+        horizon: "NGẮN HẠN · 1–4W",
+        horizonTone: "short",
         subtitle: "Xu hướng · Độ rộng · Ngoại",
         children: b4Children,
       },
@@ -591,6 +599,8 @@
         side: "right",
         icon: "💎",
         title: "Hành động & VN30",
+        horizon: "KẾT LUẬN CIO",
+        horizonTone: "cio",
         subtitle: "Tỷ trọng · Mã Lõi · Tránh",
         children: b5Children,
       },
@@ -654,6 +664,7 @@
           { tag: "3. CHỌN MÃ", text: item3 },
         ],
         score: totalScore,
+        dualHorizon: st.dual_horizon || null,
         equityCap: eg.has_upcoming_event ? eg.max_equity_cap_pct : null,
         fomcDays: eg.has_upcoming_event ? eg.days_until : null,
         geoScore: geo.available ? geo.score : null,
@@ -855,7 +866,10 @@
           <div class="mm-rad-br-row">
             <span class="mm-rad-ico">${br.icon}</span>
             <div class="mm-rad-br-txt">
-              <div class="mm-rad-br-title">${esc(br.title)}</div>
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                <span class="mm-rad-br-title">${esc(br.title)}</span>
+                ${br.horizon ? `<span style="font-size:9.5px;font-weight:700;letter-spacing:.04em;padding:1px 6px;border-radius:999px;background:${br.horizonTone === "long" ? "rgba(56,189,248,0.16)" : br.horizonTone === "short" ? "rgba(245,158,11,0.16)" : br.horizonTone === "cio" ? "rgba(192,132,252,0.16)" : "rgba(148,163,184,0.16)"};color:${br.horizonTone === "long" ? "#38bdf8" : br.horizonTone === "short" ? "#fbbf24" : br.horizonTone === "cio" ? "#c084fc" : "#cbd5e1"}">${esc(br.horizon)}</span>` : ""}
+              </div>
               <div class="mm-rad-br-sub">${esc(br.subtitle)}</div>
             </div>
             <span class="mm-pill ${bMeta.cls}">${bMeta.label}</span>
@@ -957,9 +971,23 @@
                   <span>/100</span>
                 </div>
               </div>
-              <div class="mm-root-badge ${rMeta.cls}">${rMeta.icon} TỔNG QUAN</div>
-              <h2 class="mm-hub-verdict">${esc(r.verdict)}</h2>
-              <p class="mm-hub-advice">${esc(r.advice)}</p>
+              <div class="mm-root-badge ${rMeta.cls}">${rMeta.icon} TỔNG QUAN 2 TẦNG</div>
+              <h2 class="mm-hub-verdict">${esc((r.dualHorizon && r.dualHorizon.quadrant_label) || r.verdict)}</h2>
+              ${
+                r.dualHorizon
+                  ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;width:100%;margin:6px 0 8px">
+                      <div style="padding:6px 8px;border-radius:8px;background:rgba(56,189,248,0.10);border:1px solid rgba(56,189,248,0.28);text-align:center">
+                        <div style="font-size:9.5px;font-weight:700;letter-spacing:.04em;color:#38bdf8">🏛️ DÀI HẠN (6–12T)</div>
+                        <div class="mono" style="font-size:15px;font-weight:800;color:${r.dualHorizon.cycle_score >= 55 ? "#34d399" : r.dualHorizon.cycle_score < 45 ? "#fb7185" : "#fbbf24"}">${esc(r.dualHorizon.cycle_score)}/100</div>
+                      </div>
+                      <div style="padding:6px 8px;border-radius:8px;background:rgba(245,158,11,0.10);border:1px solid rgba(245,158,11,0.28);text-align:center">
+                        <div style="font-size:9.5px;font-weight:700;letter-spacing:.04em;color:#fbbf24">⚡ NGẮN HẠN (1–4W)</div>
+                        <div class="mono" style="font-size:15px;font-weight:800;color:${r.dualHorizon.pulse_score >= 55 ? "#34d399" : r.dualHorizon.pulse_score < 45 ? "#fb7185" : "#fbbf24"}">${esc(r.dualHorizon.pulse_score)}/100</div>
+                      </div>
+                    </div>`
+                  : ""
+              }
+              <p class="mm-hub-advice">${esc((r.dualHorizon && r.dualHorizon.quadrant_action) || r.advice)}</p>
               <div class="mm-hub-pills">
                 ${r.geoScore !== null ? `<span class="mm-chip">Địa chính trị <strong class="mono">${esc(r.geoScore)}</strong></span>` : ""}
                 ${r.fomcDays !== null ? `<span class="mm-chip bad">FOMC <strong class="mono">${esc(r.fomcDays)}d</strong></span>` : ""}

@@ -27,7 +27,7 @@
   const TAB_TITLES = {
     mindmap: "Bản đồ Tư duy Đầu tư",
     strategy: "Chiến lược & VN-Index",
-    fusion: "Hội tụ 3-in-1 & Danh mục",
+    fusion: "Hội tụ 3-in-1 & Dòng tiền Ngành",
     integrity: "🛡️ Bộ não Liêm chính · Tin đồn NewF319 / Facebook · Radar Rò rỉ",
     trading: "Trading Ngắn hạn · Nến EMA 34/89/200",
     wyckoff: "Wyckoff VSA × Vĩ mô",
@@ -3124,6 +3124,7 @@
 
     if (isAll || tab === "mindmap") {
       window.MindmapModule?.render(state.data);
+      window.VimoMacroBrain?.render(state.data);
     }
     if (isAll || tab === "strategy") {
       renderStrategyCockpit(state.data);
@@ -3158,6 +3159,9 @@
     }
     if (isAll || tab === "crypto") {
       window.CryptoModule?.init();
+    }
+    if (isAll || tab === "fusion") {
+      window.SectorFlowModule?.init();
     }
   }
 

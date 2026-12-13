@@ -317,12 +317,15 @@
         : deltaVal < 0
           ? ` <span class="mono" style="font-size:11.5px;padding:1px 6px;border-radius:6px;background:rgba(244,63,94,0.18);color:#fb7185">${deltaVal}đ</span>`
           : "";
-    let macroReasonSub = "Bấm xem Chiến lược & Tỷ trọng ↗";
+    const dh = st.dual_horizon || null;
+    let macroReasonSub = dh
+      ? `🏛️ Dài hạn ${dh.cycle_score} · ⚡ Ngắn hạn ${dh.pulse_score} ↗`
+      : "Bấm xem Chiến lược & Tỷ trọng ↗";
     if (sd && deltaVal !== 0 && Array.isArray(sd.reasons) && sd.reasons.length) {
       const topR = sd.reasons[0];
       macroReasonSub =
         topR.delta != null
-          ? `Vì ${topR.name} (${topR.delta > 0 ? "+" : ""}${topR.delta}đ) · Xem chi tiết ↗`
+          ? `Vì ${topR.name} (${topR.delta > 0 ? "+" : ""}${topR.delta}đ) · ${dh ? `DH ${dh.cycle_score}/NH ${dh.pulse_score}` : "Chi tiết"} ↗`
           : `${sd.headline} ↗`;
     }
 
@@ -466,8 +469,10 @@
     { icon: "📅", title: "Lịch Kinh tế Mỹ ★★★ & Tin Chính sách VN", sub: "Lịch công bố CPI, FOMC, NFP theo giờ VN", tab: "news", selector: null, kw: "lich kinh te tin tuc su kien fomc cpi nfp" },
     { icon: "🛡️", title: "Bộ não Liêm chính · Sổ đen · Tin đồn NewF319 / Facebook", sub: "Lọc gian lận kinh doanh, đội lái úp bô & xả hàng sớm", tab: "integrity", selector: "#sec-integrity-shield", kw: "liem chinh gian lan lua dao so den tin don newf319 f319 facebook doi lai up bo ro ri pnj" },
     { icon: "🧭", title: "Bản đồ Tư duy & Địa chính trị (Dầu Brent · VIX · USD/CNY)", sub: "Toàn cảnh 5 tầng Top-Down · Petrodollar · Hang Seng", tab: "mindmap", selector: null, kw: "ban do tu duy mindmap dia chinh tri dau brent vix hyg cny hang seng" },
+    { icon: "🧠", title: "Bộ Não Suy Luận Vĩ Mô Hiện Đại (6 Chế độ · 3 Kịch bản · 7 Khiên)", sub: "Truyền dẫn Mỹ→VN · Phân bổ 4 kênh · Chống mâu thuẫn tự động", tab: "mindmap", selector: "#sec-macro-brain", kw: "bo nao suy luan vi mo che do kich ban truyen dan qua nhiet dinh lam goldilocks erp chong mau thuan" },
     { icon: "🎯", title: "Chiến lược Đầu tư & VN-Index (Tỷ trọng · Khối ngoại)", sub: "La bàn Vĩ mô · Phân bổ tài sản · Dòng tiền ngoại", tab: "strategy", selector: null, kw: "chien luoc vnindex vn index ty trong khoi ngoai phai sinh" },
-    { icon: "💎", title: "Siêu Bộ lọc Hội tụ 3-in-1 & Danh mục", sub: "Vĩ mô 25% × BCTC 40% × Wyckoff 35%", tab: "fusion", selector: null, kw: "hoi tu 3 in 1 danh muc portfolio backtest bao cao sang" },
+    { icon: "💎", title: "Siêu Bộ lọc Hội tụ 3-in-1 & Dòng tiền Ngành", sub: "Vĩ mô 25% × BCTC 40% × Wyckoff 35% · 10 Ngành dẫn sóng", tab: "fusion", selector: null, kw: "hoi tu 3 in 1 backtest bao cao sang" },
+    { icon: "🌊", title: "Radar Dòng tiền Luân chuyển 10 Ngành (Hút / Rút tiền)", sub: "Ngân hàng · Chứng khoán · BĐS · Thép · IT · Bán lẻ · Dầu khí", tab: "fusion", selector: "#sec-sector-flow", kw: "dong tien nganh luon chuyen dan song hut tien rut tien ngan hang chung khoan bds thep ban le dau khi cang bien" },
     { icon: "⚡", title: "Trading Ngắn hạn Pro (Nến EMA 34/89/200 · Radar Cực Xấu)", sub: "Đánh sóng ngắn hạn · 5 phương pháp kỹ thuật", tab: "trading", selector: null, kw: "trading ngan han nen ema 34 89 200 rsi macd bollinger cuc xau" },
     { icon: "📉", title: "Wyckoff VSA × Vĩ mô", sub: "Phân tích dòng tiền tạo lập · Spring · Ice · Creek", tab: "wyckoff", selector: null, kw: "wyckoff vsa tich luy phan phoi spring ice creek" },
     { icon: "📄", title: "BCTC × Vĩ mô Pro (Định giá 3 PP · Beneish M-Score)", sub: "Soi báo cáo tài chính · Định giá cổ phiếu", tab: "bctc", selector: null, kw: "bctc bao cao tai chinh dinh gia pe pb dcf beneish" },
