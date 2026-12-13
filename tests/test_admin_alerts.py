@@ -140,6 +140,25 @@ class AdminAndAlertsTests(unittest.TestCase):
         after = server._record_or_get_monthly_visits(increment=True, user_agent="Mozilla/5.0 Chrome/128.0")
         self.assertEqual(after["month_views"], before["month_views"] + 1)
 
+    def test_dual_horizon_macro_4_quadrants(self):
+        import macro_fetcher as mf
+        # 1. Both high -> MAIN_UPTREND
+        q1 = mf._compute_dual_horizon_macro(16, 15, 14, 15, 14, {"score_penalty": 0})
+        self.assertEqual(q1["quadrant_code"], "MAIN_UPTREND")
+        # 2. Long-term high, short-term low -> BUY_THE_DIP
+        q2 = mf._compute_dual_horizon_macro(16, 15, 14, 5, 5, {"score_penalty": 0})
+        self.assertEqual(q2["quadrant_code"], "BUY_THE_DIP")
+        # 3. Long-term low, short-term high -> TPLUS_BOUNCE
+        q3 = mf._compute_dual_horizon_macro(6, 5, 5, 16, 15, {"score_penalty": 0})
+        self.assertEqual(q3["quadrant_code"], "TPLUS_BOUNCE")
+        # 4. Both low -> EXTREME_DEFENSE
+        q4 = mf._compute_dual_horizon_macro(6, 5, 5, 6, 4, {"score_penalty": 10})
+        self.assertEqual(q4["quadrant_code"], "EXTREME_DEFENSE")
+        # 5. Overheating trap: hot PMI (17.2) + high inflation (9.5) + tight Fed (9.9) MUST cap <= 44 & trigger EXTREME_DEFENSE!
+        q5 = mf._compute_dual_horizon_macro(17.2, 9.5, 9.9, 8.4, 2.0, {"score_penalty": 0})
+        self.assertLessEqual(q5["cycle_score"], 44)
+        self.assertEqual(q5["quadrant_code"], "EXTREME_DEFENSE")
+
 
 if __name__ == "__main__":
     unittest.main()

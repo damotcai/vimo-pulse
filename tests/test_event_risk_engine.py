@@ -55,6 +55,7 @@ class TestEventRiskEngine(unittest.TestCase):
         self.assertEqual(eg["severity"], "LOW")
 
     def test_strategy_engine_applies_fomc_shock_penalty_and_equity_cap(self) -> None:
+        fomc_dt = datetime.now(VN_TZ) + timedelta(days=2)
         base_payload = {
             "kpis": {"us_cpi": {"value": 3.7}, "us_core_pce": {"value": 3.26}, "vn_pmi": {"value": 52.0}, "us_pmi": {"value": 51.0, "services": 52.0}},
             "inflation": {"vn_cpi_latest": {"yoy": 3.5}},
@@ -65,7 +66,7 @@ class TestEventRiskEngine(unittest.TestCase):
             "sbv": {"available": True, "ceiling": 26971},
             "vn_market": {"indices": {"VNINDEX": {"close": 1653.9, "ma20": 1711, "ma50": 1736, "ma200": 1781, "rsi14": 35}}, "flow": {"foreign_5d_bn": -6500}, "sectors": []},
             "vn_money_fx": {"interbank": {"latest": {"on": 6.1}}, "fx_tiers": {"latest": {"spread_free_bank_pct": 2.04}}},
-            "calendar": {"events": [{"title": "Quyết định Lãi suất Fed (FOMC)", "date_ymd": "2026-12-10", "date_vn": "10/12/2026", "time_vn": "02:00"}]},
+            "calendar": {"events": [{"title": "Quyết định Lãi suất Fed (FOMC)", "date_ymd": fomc_dt.strftime("%Y-%m-%d"), "date_vn": fomc_dt.strftime("%d/%m/%Y"), "time_vn": "02:00"}]},
         }
         st = compute_investment_strategy(base_payload)
         self.assertIn("event_guard", st)
