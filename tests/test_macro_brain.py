@@ -143,7 +143,7 @@ class TestMacroBrainEngine(unittest.TestCase):
         self.assertEqual(len(b["transmission_chain"]), 5)
         self.assertEqual(len(b["scenarios"]), 3)
         self.assertEqual(sum(s["prob_pct"] for s in b["scenarios"]), 100)
-        self.assertEqual(b["paradox_audit"]["total_rules"], 8)
+        self.assertEqual(b["paradox_audit"]["total_rules"], 9)
 
     def test_live_schema_event_guard_geopolitics_and_value_trap_guard(self):
         p = _mock_payload(
@@ -210,7 +210,7 @@ class TestMacroBrainEngine(unittest.TestCase):
         )
         p["rates"]["yield_curve"]["latest"] = {"yields": {"10Y": 4.93}, "spread_10y_2y": 0.15}
         b = compute_macro_brain(p, persist_history=False)
-        self.assertEqual(b["version"], "2.0")
+        self.assertEqual(b["version"], "3.0")
         # 1. Leading vs Lagging: Leading (US10Y 4.93, DXY 105.5, low tech/fx) must be << Lagging (hot PMI)
         ll = b["leading_vs_lagging"]
         self.assertLess(ll["leading_score"], ll["lagging_score"])
@@ -230,6 +230,102 @@ class TestMacroBrainEngine(unittest.TestCase):
         sc = b["prediction_scorecard"]
         self.assertIn("summary", sc)
         self.assertIn("recent_log", sc)
+
+    def test_derivatives_expiry_radar_calendar_and_bias(self):
+        from datetime import date
+        from macro_brain_v2_reasoning import compute_derivatives_expiry_radar
+        reg = {"code": "OVERHEATING", "short": "Quá nhiệt · Tiền đắt"}
+        # Dec 2026: 3rd Thursday is 2026-12-17. On Mon 2026-12-14 -> EXPIRY_WEEK (3 days until)
+        m_dump = {
+            "vn30f_close": 1765.0,
+            "vn30_close": 1756.0,
+            "vn30f_basis": 9.0,  # high positive basis -> arbitrage dump risk
+            "foreign_5d_bn": -2500.0,
+            "vn30_ma20": 1780.0,
+            "vn30_ma50": 1830.0,
+            "vn30_rsi": 40.0,
+            "vn30_pct": -0.95,
+            "vni_pct": -0.30,
+            "vn30f_vol_ratio": 1.35,
+        }
+        r1 = compute_derivatives_expiry_radar(m_dump, reg, today_d=date(2026, 12, 14))
+        self.assertEqual(r1["next_expiry_ymd"], "2026-12-17")
+        self.assertEqual(r1["window_state"], "EXPIRY_WEEK")
+        self.assertEqual(r1["days_until"], 3)
+        self.assertEqual(r1["bias_code"], "PILLAR_DUMP_DOWN")
+        self.assertGreaterEqual(r1["push_down_prob_pct"], 58)
+
+        # Short squeeze case: deep negative basis (-9.5) + foreign buying + above MAs
+        m_sq = {
+            "vn30f_close": 1790.5,
+            "vn30_close": 1800.0,
+            "vn30f_basis": -9.5,
+            "foreign_5d_bn": 1500.0,
+            "vn30_ma20": 1760.0,
+            "vn30_ma50": 1740.0,
+            "vn30_rsi": 55.0,
+            "vn30_pct": 0.4,
+            "vni_pct": 0.3,
+            "vn30f_vol_ratio": 1.1,
+        }
+        r2 = compute_derivatives_expiry_radar(m_sq, reg, today_d=date(2026, 12, 17))
+        self.assertEqual(r2["window_state"], "EXPIRY_DAY")
+        self.assertEqual(r2["bias_code"], "SHORT_SQUEEZE_UP")
+
+        # Post-expiry Friday payback
+        r3 = compute_derivatives_expiry_radar(m_sq, reg, today_d=date(2026, 12, 18))
+        self.assertEqual(r3["window_state"], "POST_EXPIRY_PAYBACK")
+        self.assertEqual(r3["next_expiry_ymd"], "2027-01-21")
+
+    def test_v3_trainer_sector_bridge_black_swan_and_simulator(self):
+        from macro_brain_v3_trainer import (
+            build_brain_sector_execution_bridge,
+            scan_black_swan_and_news_narrative,
+            simulate_macro_shock,
+            train_brain_on_history,
+        )
+        # 1. Walk-forward trainer on synthetic 120-bar crash & recovery series
+        series = []
+        px = 1200.0
+        for i in range(120):
+            if i < 40:
+                px *= 1.004
+            elif i < 80:
+                px *= 0.991  # sharp drawdown
+            else:
+                px *= 1.005
+            series.append({"date": f"2026-{(i // 28) + 1:02d}-{(i % 28) + 1:02d}", "c": round(px, 2)})
+        p = _mock_payload()
+        p["vn_market"]["indices"]["VNINDEX"]["series"] = series
+        tr = train_brain_on_history(p, persist=False)
+        self.assertTrue(tr["trained"])
+        self.assertGreaterEqual(tr["sessions_trained"], 60)
+        self.assertGreaterEqual(tr["drawdown_saved_pct"], 0.0)
+
+        # 2. Brain x Sector Bridge
+        mock_flow = {
+            "sectors": [
+                {"code": "VNENE", "name": "Dầu khí", "flow_score": 68.0, "avg_pct_1d": 2.1, "stocks": [{"ticker": "PVS"}]},
+                {"code": "VNREAL", "name": "BĐS", "flow_score": 32.0, "avg_pct_1d": -1.8, "stocks": [{"ticker": "VHM"}]},
+            ]
+        }
+        br = build_brain_sector_execution_bridge({"code": "OVERHEATING", "short": "Quá nhiệt"}, sector_flow_data=mock_flow)
+        self.assertTrue(br["available"])
+        self.assertEqual(br["convergence_leaders"][0]["code"], "VNENE")
+        self.assertEqual(br["double_avoid"][0]["code"], "VNREAL")
+
+        # 3. Black-Swan News Scanner
+        p["news"] = {"global": [{"title": "US announces new tariff hike amid Middle East oil surge"}]}
+        sw = scan_black_swan_and_news_narrative(p)
+        self.assertGreaterEqual(sw["risk_hits"], 2)
+
+        # 4. Interactive Stress-Test Simulator
+        sim_shock = simulate_macro_shock(p, us10y=5.3, dxy=108.5, core_pce=3.6, fx_ceiling_ratio=99.8, vni_above_ma50=False)
+        self.assertEqual(sim_shock["regime"]["code"], "LIQUIDITY_CRISIS")
+        self.assertLessEqual(sim_shock["allocation"]["max_equity_pct"], 15)
+        sim_pivot = simulate_macro_shock(p, us10y=3.7, dxy=98.5, core_pce=2.2, fx_ceiling_ratio=95.5, vni_above_ma50=True)
+        self.assertIn(sim_pivot["regime"]["code"], ("GOLDILOCKS", "EARLY_RECOVERY"))
+        self.assertGreaterEqual(sim_pivot["allocation"]["max_equity_pct"], 60)
 
 
 if __name__ == "__main__":
