@@ -89,6 +89,19 @@
       .mb-debate-col{padding:10px 11px;border-radius:10px;background:rgba(148,163,184,.05);font-size:12px;line-height:1.5}
       .mb-debate-col ul{margin:6px 0 0 15px;padding:0}
       .mb-score-row{display:flex;justify-content:space-between;gap:8px;padding:6px 9px;border-radius:8px;background:rgba(148,163,184,.05);font-size:11.6px;font-family:"JetBrains Mono",monospace;margin-top:6px}
+      .mb-train-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:8px 0}
+      @media(max-width:768px){.mb-train-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+      .mb-kpi-tile{padding:8px 10px;border-radius:9px;background:rgba(148,163,184,.06);border:1px solid var(--border,rgba(148,163,184,.15))}
+      .mb-kpi-lbl{font-size:10.5px;font-weight:700;color:var(--text-muted,#94a3b8);text-transform:uppercase}
+      .mb-kpi-val{font-family:"JetBrains Mono",monospace;font-size:16px;font-weight:800;margin-top:2px}
+      .mb-bridge-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:8px}
+      @media(max-width:840px){.mb-bridge-grid{grid-template-columns:1fr}}
+      .mb-sim-controls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:10px 0}
+      @media(max-width:840px){.mb-sim-controls{grid-template-columns:repeat(2,minmax(0,1fr))}}
+      .mb-sim-fld{background:rgba(148,163,184,.05);padding:8px 10px;border-radius:9px;font-size:11.5px}
+      .mb-sim-fld input[type="range"]{width:100%;margin-top:4px;accent-color:var(--accent,#38bdf8)}
+      .mb-btn-mini{padding:5px 10px;border-radius:8px;border:1px solid var(--border,rgba(148,163,184,.25));background:rgba(56,189,248,.12);color:var(--text-main,#f8fafc);font-size:11.5px;font-weight:700;cursor:pointer}
+      .mb-btn-mini:hover{background:rgba(56,189,248,.22)}
     `;
     const style = document.createElement("style");
     style.id = "macro-brain-styles";
@@ -208,6 +221,125 @@
     const analogs = brain.historical_analogs || [];
     const debate = brain.bull_bear_debate || null;
     const scorecard = brain.prediction_scorecard || null;
+    const exp = brain.derivatives_expiry || null;
+    const train = brain.training_report || null;
+    const bridge = brain.sector_bridge || null;
+    const swan = brain.black_swan_radar || null;
+
+    const trainHtml = train && train.trained
+      ? `<div class="mb-box" style="margin-top:14px;border-top:2px solid var(--accent,#38bdf8)">
+           <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px">
+             <div class="mb-subhead" style="margin:0">🎓 Huấn Luyện Walk-Forward Lịch Sử VN-Index (${esc(train.period)})</div>
+             <button type="button" class="mb-btn-mini" id="btn-mb-retrain">🔄 Huấn luyện lại Bộ Não</button>
+           </div>
+           <div class="mb-train-kpis" id="mb-train-kpis">
+             <div class="mb-kpi-tile">
+               <div class="mb-kpi-lbl">Phiên đã học</div>
+               <div class="mb-kpi-val" style="color:var(--accent,#38bdf8)">${esc(train.sessions_trained)} phiên</div>
+             </div>
+             <div class="mb-kpi-tile">
+               <div class="mb-kpi-lbl">Độ chính xác / Tránh bão</div>
+               <div class="mb-kpi-val" style="color:var(--good,#10b981)">${esc(train.overall_accuracy_pct)}% · ${esc(train.defensive_hit_rate_pct)}%</div>
+             </div>
+             <div class="mb-kpi-tile">
+               <div class="mb-kpi-lbl">Hiệu suất CIO vs Buy&amp;Hold</div>
+               <div class="mb-kpi-val" style="color:${train.alpha_vs_bh_pct >= 0 ? "var(--good,#10b981)" : "var(--warn,#f59e0b)"}">${train.cio_brain_return_pct >= 0 ? "+" : ""}${esc(train.cio_brain_return_pct)}% (${train.alpha_vs_bh_pct >= 0 ? "+" : ""}${esc(train.alpha_vs_bh_pct)}%)</div>
+             </div>
+             <div class="mb-kpi-tile">
+               <div class="mb-kpi-lbl">Max Drawdown (Cứu NAV)</div>
+               <div class="mb-kpi-val" style="color:var(--good,#10b981)">${esc(train.cio_brain_max_dd_pct)}% vs ${esc(train.buy_hold_max_dd_pct)}%</div>
+             </div>
+           </div>
+           <div id="mb-train-summary" style="font-size:11.9px;line-height:1.5;color:var(--text-muted,#cbd5e1)">${esc(train.summary)}</div>
+         </div>`
+      : "";
+
+    const renderBridgeCol = (title, items, color) => `
+      <div class="mb-sec-col" style="border-top:2px solid ${color}">
+        <b style="color:${color}">${esc(title)}</b>
+        ${items && items.length
+          ? `<ul>${items.map((x) => `<li><b>${esc(x.name)}</b> (${esc(x.flow_score)}đ · ${x.avg_pct_1d >= 0 ? "+" : ""}${esc(x.avg_pct_1d)}% · ${esc((x.tickers || []).join(", "))}) — <span style="color:var(--text-muted,#94a3b8)">${esc(x.verdict)}</span></li>`).join("")}</ul>`
+          : `<div style="margin-top:5px;color:var(--text-muted,#94a3b8)">Chưa có nhóm ngành rơi vào vùng này hôm nay.</div>`}
+      </div>`;
+
+    const bridgeHtml = bridge && bridge.available
+      ? `<div class="mb-box" style="margin-top:14px">
+           <div class="mb-subhead" style="margin-top:0">🎯 Cầu Nối Thực Chiến: Chế Độ Vĩ Mô × Radar Dòng Tiền 10 Ngành</div>
+           <div style="font-size:12.2px;font-weight:700;color:var(--text-main,#f8fafc);margin-bottom:4px">${esc(bridge.summary)}</div>
+           <div class="mb-bridge-grid">
+             ${renderBridgeCol("💎 Hội tụ (Thiên thời + Tiền vào)", bridge.convergence_leaders, "var(--good,#10b981)")}
+             ${renderBridgeCol("⚠️ Ngành Bẫy (Lệch pha)", bridge.macro_traps, "var(--warn,#f59e0b)")}
+             ${renderBridgeCol("🛡️ Áp lực Kép (Tránh)", bridge.double_avoid, "var(--bad,#f43f5e)")}
+           </div>
+         </div>`
+      : "";
+
+    const swanHtml = swan
+      ? `<div class="mb-box" style="margin-top:14px">
+           <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
+             <div class="mb-subhead" style="margin:0">🌍 Radar Thiên Nga Đen &amp; Xúc Tác Tin Nóng (Quét ${esc(swan.articles_scanned)} bản tin)</div>
+             <span class="mb-badge" style="background:${toneBg(swan.mood_tone)};color:${toneColor(swan.mood_tone)};border-color:${toneColor(swan.mood_tone)}">${esc(swan.mood)}</span>
+           </div>
+           ${(swan.catalysts || []).length
+             ? `<div class="mb-audit-grid">${swan.catalysts.map((c) => `
+                 <div class="mb-audit-row" style="border-left:3px solid ${toneColor(c.tone)}">
+                   <b>${esc(c.label)} (${esc(c.count)} tin)</b>
+                   <div style="color:var(--text-main,#e2e8f0);margin:2px 0">“${esc(c.sample_headline)}”</div>
+                   <div style="color:var(--text-muted,#94a3b8)">➔ ${esc(c.impact)}</div>
+                 </div>`).join("")}</div>`
+             : `<div style="font-size:12px;color:var(--text-muted,#94a3b8)">Không ghi nhận chủ đề cú sốc mới bất thường trên dòng tin vĩ mô hôm nay.</div>`}
+         </div>`
+      : "";
+
+    const simHtml = `
+      <div class="mb-box" style="margin-top:14px;border-top:2px solid var(--warn,#f59e0b)">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px">
+          <div class="mb-subhead" style="margin:0">🎛️ Giả Lập Cú Sốc “Nếu… Thì…” (Stress-Test Trước Đêm FOMC / CPI)</div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px">
+            <button type="button" class="mb-btn-mini" data-sim-preset="shock">🔥 Sốc Lạm phát</button>
+            <button type="button" class="mb-btn-mini" data-sim-preset="pivot">🌱 Fed Cắt lãi</button>
+            <button type="button" class="mb-btn-mini" data-sim-preset="fx">🚨 Bão Tỷ giá</button>
+            <button type="button" class="mb-btn-mini" id="btn-mb-sim-run" style="background:rgba(16,185,129,.18);border-color:rgba(16,185,129,.4)">▶ Chạy Giả lập</button>
+          </div>
+        </div>
+        <div class="mb-sim-controls">
+          <div class="mb-sim-fld">US10Y: <b id="sim-val-y10">4.90%</b><input type="range" id="sim-y10" min="3.2" max="5.8" step="0.1" value="4.9" /></div>
+          <div class="mb-sim-fld">DXY: <b id="sim-val-dxy">105.5</b><input type="range" id="sim-dxy" min="95" max="112" step="0.5" value="105.5" /></div>
+          <div class="mb-sim-fld">Core PCE: <b id="sim-val-pce">3.20%</b><input type="range" id="sim-pce" min="1.8" max="4.5" step="0.1" value="3.2" /></div>
+          <div class="mb-sim-fld">% Trần SBV: <b id="sim-val-fx">97.5%</b><input type="range" id="sim-fx" min="94.0" max="100.0" step="0.2" value="97.5" /></div>
+        </div>
+        <div id="mb-sim-output" style="font-size:12px;color:var(--text-muted,#cbd5e1);padding:8px 10px;border-radius:8px;background:rgba(148,163,184,.05)">
+          Chọn 1 kịch bản nhanh ở trên hoặc kéo thanh trượt rồi bấm <b>Chạy Giả lập</b> để xem Bộ Não đổi Chế độ &amp; Trần Cổ phiếu tức thì.
+        </div>
+      </div>`;
+
+    const expiryHtml = exp
+      ? `<div class="mb-box" style="margin-top:14px;border-left:3px solid ${toneColor(exp.window_tone)}">
+           <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">
+             <div class="mb-subhead" style="margin:0">📅 Radar Tuần Đáo Hạn Phái Sinh VN30F1M (Chống Nhiễu ATC)</div>
+             <span class="mb-badge" style="background:${toneBg(exp.window_tone)};color:${toneColor(exp.window_tone)};border-color:${toneColor(exp.window_tone)}">${esc(exp.window_label)}</span>
+           </div>
+           <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;font-size:12.2px">
+             <span style="font-weight:700;color:${toneColor(exp.bias_tone)}">${esc(exp.bias_label)}</span>
+             <span style="font-family:'JetBrains Mono',monospace;font-size:11.6px;color:var(--text-muted,#94a3b8)">
+               ${exp.vn30f_close != null ? `VN30F1M: <b>${esc(exp.vn30f_close)}</b>` : ""}
+               ${exp.vn30_spot != null ? ` · VN30: <b>${esc(exp.vn30_spot)}</b>` : ""}
+               ${exp.basis != null ? ` · Basis: <b>${exp.basis >= 0 ? "+" : ""}${esc(exp.basis)}đ</b>` : ""}
+               ${exp.vol_ratio != null ? ` · Vol: <b>${esc(exp.vol_ratio)}x</b>` : ""}
+             </span>
+           </div>
+           <div class="mb-alloc-bar" style="height:10px;margin:6px 0 9px">
+             <div style="width:${Number(exp.pull_up_prob_pct) || 50}%;background:var(--good,#10b981)" title="XS Kéo: ${esc(exp.pull_up_prob_pct)}%"></div>
+             <div style="width:${Number(exp.push_down_prob_pct) || 50}%;background:var(--bad,#f43f5e)" title="XS Đạp: ${esc(exp.push_down_prob_pct)}%"></div>
+           </div>
+           <ul style="margin:0 0 8px 16px;padding:0;font-size:11.9px;line-height:1.5;color:var(--text-muted,#cbd5e1)">
+             ${(exp.drivers || []).map((d) => `<li>${esc(d)}</li>`).join("")}
+           </ul>
+           <div style="font-size:12px;line-height:1.48;padding:8px 10px;border-radius:8px;background:rgba(245,158,11,.10);color:var(--text-main,#f8fafc)">
+             <b>🛡️ Kỷ luật Tuần Đáo Hạn:</b> ${esc(exp.action_rule)}
+           </div>
+         </div>`
+      : "";
 
     const llHtml = ll
       ? `<div class="mb-box">
@@ -339,6 +471,16 @@
           </div>
         </div>
 
+        ${expiryHtml}
+
+        ${trainHtml}
+
+        ${bridgeHtml}
+
+        ${swanHtml}
+
+        ${simHtml}
+
         <div class="mb-v2-grid">
           ${llHtml}
           ${analogsHtml}
@@ -354,6 +496,104 @@
         ${scorecardHtml}
       </section>
     `;
+
+    // Bind interactive v3.0 handlers (Retrain & Stress-Test Simulator)
+    const btnRetrain = document.getElementById("btn-mb-retrain");
+    if (btnRetrain) {
+      btnRetrain.onclick = async () => {
+        btnRetrain.disabled = true;
+        btnRetrain.textContent = "⏳ Đang huấn luyện...";
+        try {
+          const r = await fetch("/api/macro-brain/train", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: "{}",
+          });
+          const res = await r.json();
+          const sumEl = document.getElementById("mb-train-summary");
+          if (sumEl && res && res.summary) sumEl.textContent = "✅ " + res.summary;
+          btnRetrain.textContent = "✅ Đã huấn luyện xong";
+        } catch (_e) {
+          btnRetrain.textContent = "⚠️ Thử lại";
+        } finally {
+          btnRetrain.disabled = false;
+        }
+      };
+    }
+
+    const bindRange = (id, lblId, suffix) => {
+      const el = document.getElementById(id);
+      const lb = document.getElementById(lblId);
+      if (el && lb) {
+        el.oninput = () => { lb.textContent = Number(el.value).toFixed(suffix === "" ? 1 : 2) + suffix; };
+      }
+    };
+    bindRange("sim-y10", "sim-val-y10", "%");
+    bindRange("sim-dxy", "sim-val-dxy", "");
+    bindRange("sim-pce", "sim-val-pce", "%");
+    bindRange("sim-fx", "sim-val-fx", "%");
+
+    const runSim = async () => {
+      const out = document.getElementById("mb-sim-output");
+      if (!out) return;
+      out.textContent = "⏳ Bộ Não v3.0 đang chạy giả lập cú sốc...";
+      try {
+        const body = {
+          us10y: Number(document.getElementById("sim-y10")?.value || 4.9),
+          dxy: Number(document.getElementById("sim-dxy")?.value || 105.5),
+          core_pce: Number(document.getElementById("sim-pce")?.value || 3.2),
+          fx_ceiling_ratio: Number(document.getElementById("sim-fx")?.value || 97.5),
+        };
+        const r = await fetch("/api/macro-brain/simulate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        const res = await r.json();
+        if (res && res.regime) {
+          const bks = (res.allocation?.buckets || []).map((b) => `${esc(b.label)}: <b>${esc(b.pct)}%</b>`).join(" · ");
+          out.innerHTML = `
+            <div style="font-weight:800;color:${toneColor(res.regime.tone)};margin-bottom:4px">
+              Kết quả Giả lập: ${esc(res.regime.label)} · Trần Cổ phiếu: ${esc(res.allocation?.max_equity_pct)}% (Điểm ${esc(res.total_score)}/100 · Dài hạn ${esc(res.cycle_score)} · Ngắn hạn ${esc(res.pulse_score)})
+            </div>
+            <div>${bks}</div>
+            <div style="margin-top:4px;color:var(--text-main,#e2e8f0)">${esc(res.regime.headline)}</div>`;
+        }
+      } catch (_e) {
+        out.textContent = "⚠️ Không thể chạy giả lập lúc này.";
+      }
+    };
+
+    const btnSim = document.getElementById("btn-mb-sim-run");
+    if (btnSim) btnSim.onclick = runSim;
+    mount.querySelectorAll("[data-sim-preset]").forEach((btn) => {
+      btn.onclick = () => {
+        const mode = btn.getAttribute("data-sim-preset");
+        const setVal = (id, lblId, val, sfx) => {
+          const el = document.getElementById(id);
+          const lb = document.getElementById(lblId);
+          if (el) el.value = val;
+          if (lb) lb.textContent = Number(val).toFixed(sfx === "" ? 1 : 2) + sfx;
+        };
+        if (mode === "shock") {
+          setVal("sim-y10", "sim-val-y10", 5.3, "%");
+          setVal("sim-dxy", "sim-val-dxy", 108.5, "");
+          setVal("sim-pce", "sim-val-pce", 3.6, "%");
+          setVal("sim-fx", "sim-val-fx", 99.6, "%");
+        } else if (mode === "pivot") {
+          setVal("sim-y10", "sim-val-y10", 3.8, "%");
+          setVal("sim-dxy", "sim-val-dxy", 99.0, "");
+          setVal("sim-pce", "sim-val-pce", 2.3, "%");
+          setVal("sim-fx", "sim-val-fx", 96.0, "%");
+        } else if (mode === "fx") {
+          setVal("sim-y10", "sim-val-y10", 5.0, "%");
+          setVal("sim-dxy", "sim-val-dxy", 107.0, "");
+          setVal("sim-pce", "sim-val-pce", 3.1, "%");
+          setVal("sim-fx", "sim-val-fx", 99.8, "%");
+        }
+        runSim();
+      };
+    });
   }
 
   window.VimoMacroBrain = {
