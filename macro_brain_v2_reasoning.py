@@ -10,8 +10,9 @@ human-CIO thinking capabilities:
 """
 from __future__ import annotations
 
+import calendar
 import math
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 VN_TZ = timezone(timedelta(hours=7))
@@ -409,16 +410,189 @@ def track_and_grade_predictions(
     }
 
 
+# ---------------------------------------------------------------------------
+# 5. VN30F1M Derivatives Expiry Radar (3rd Thursday Monthly + Quantitative Bias)
+# ---------------------------------------------------------------------------
+def _third_thursday(year: int, month: int) -> date:
+    """Return the 3rd Thursday of (year, month) — VN30F1M official HOSE/HNX expiry date."""
+    cal = calendar.monthcalendar(year, month)
+    thursdays = [week[calendar.THURSDAY] for week in cal if week[calendar.THURSDAY] != 0]
+    return date(year, month, thursdays[2])
+
+
+def _expiry_schedule_info(today_d: date | None = None) -> dict[str, Any]:
+    """Compute next VN30F1M expiry date, days until expiry, and post-expiry payback flag."""
+    cur = today_d or datetime.now(VN_TZ).date()
+    exp_this = _third_thursday(cur.year, cur.month)
+    days_since_prev = (cur - exp_this).days if cur > exp_this else 99
+
+    if cur <= exp_this:
+        next_exp = exp_this
+    else:
+        ny, nm = (cur.year + 1, 1) if cur.month == 12 else (cur.year, cur.month + 1)
+        next_exp = _third_thursday(ny, nm)
+
+    days_until = (next_exp - cur).days
+    is_expiry_week = 0 <= days_until <= 4
+    is_post_payback = days_since_prev == 1  # Friday right after 3rd Thursday
+
+    if days_until == 0:
+        w_state = "EXPIRY_DAY"
+        w_label = f"🚨 HÔM NAY ĐÁO HẠN PHÁI SINH ({next_exp.strftime('%d/%m/%Y')}) · Cao điểm nhiễu ATC 14:00–14:45"
+        w_tone = "bad"
+    elif is_expiry_week:
+        w_state = "EXPIRY_WEEK"
+        w_label = f"⚠️ ĐANG TRONG TUẦN ĐÁO HẠN PHÁI SINH · Còn {days_until} ngày (Thứ 5, {next_exp.strftime('%d/%m/%Y')})"
+        w_tone = "warn"
+    elif is_post_payback:
+        w_state = "POST_EXPIRY_PAYBACK"
+        w_label = f"🔄 PHIÊN TRẢ ĐIỂM SAU ĐÁO HẠN · Đáo hạn kế tiếp: {next_exp.strftime('%d/%m/%Y')}"
+        w_tone = "accent"
+    else:
+        w_state = "NORMAL"
+        w_label = f"🟢 Ngoài tuần đáo hạn · Đáo hạn kế tiếp: Thứ 5, {next_exp.strftime('%d/%m/%Y')} (còn {days_until} ngày)"
+        w_tone = "good"
+
+    return {
+        "next_expiry_ymd": next_exp.strftime("%Y-%m-%d"),
+        "next_expiry_vn": next_exp.strftime("%d/%m/%Y"),
+        "days_until": days_until,
+        "is_expiry_week": is_expiry_week,
+        "is_post_payback": is_post_payback,
+        "window_state": w_state,
+        "window_label": w_label,
+        "window_tone": w_tone,
+    }
+
+
+def compute_derivatives_expiry_radar(
+    m: dict[str, Any],
+    regime: dict[str, Any],
+    today_d: date | None = None,
+) -> dict[str, Any]:
+    """
+    Quantitative VN30F1M Expiry Directional Bias & Anti-Whipsaw Radar.
+    Uses Basis (VN30F1M - VN30), Foreign 5D flow, VN30 MA20/MA50 structure,
+    Futures volume surge, and HOSE breadth divergence to estimate realistic
+    pull-up vs push-down probabilities (never fake 100% fortune-telling).
+    """
+    sched = _expiry_schedule_info(today_d=today_d)
+    basis = m.get("vn30f_basis")
+    f_close = m.get("vn30f_close")
+    vn30_spot = m.get("vn30_close")
+    vn30_ma20 = m.get("vn30_ma20")
+    vn30_ma50 = m.get("vn30_ma50")
+    vn30_rsi = m.get("vn30_rsi")
+    vn30_pct = m.get("vn30_pct")
+    vni_pct = m.get("vni_pct")
+    f5 = m.get("foreign_5d_bn")
+    vol_ratio = m.get("vn30f_vol_ratio")
+
+    bias_score = 0.0  # positive -> pull-up / short squeeze, negative -> push-down / pillar dump
+    drivers: list[str] = []
+
+    # 1. Basis convergence mechanics
+    if basis is not None:
+        if basis <= -7.0:
+            bias_score += 18.0
+            drivers.append(f"Basis âm sâu ({basis:+.2f}đ) — phe Short đông, dễ có cú ép Short (Short Squeeze) kéo giật ngược ATC để hội tụ về VN30.")
+        elif basis <= -2.5:
+            bias_score -= 6.0
+            drivers.append(f"Basis âm nhẹ ({basis:+.2f}đ) — tâm lý phòng thủ nghiêng về phe Short.")
+        elif basis >= 6.0:
+            bias_score -= 16.0
+            drivers.append(f"Basis dương cao ({basis:+.2f}đ) — phe Long hưng phấn, rủi ro cao bị tạo lập đạp trụ ăn chênh lệch (Arbitrage).")
+        else:
+            drivers.append(f"Basis cân bằng ({basis:+.2f}đ) — chưa lệch cực đoan, tạo lập dễ quét 2 đầu (rũ cả Long lẫn Short) trước khi chọn hướng ATC.")
+
+    # 2. Foreign cash-market flow (5D)
+    if f5 is not None:
+        if f5 <= -1500:
+            bias_score -= 14.0
+            drivers.append(f"Khối ngoại rút ròng cơ sở mạnh ({f5:+,.0f} tỷ / 5 phiên) — tạo nguồn cung treo lớn trên rổ trụ VN30.")
+        elif f5 >= 1000:
+            bias_score += 12.0
+            drivers.append(f"Khối ngoại mua ròng cơ sở ({f5:+,.0f} tỷ / 5 phiên) — có động lực đỡ/kéo trụ VN30.")
+
+    # 3. VN30 technical structure
+    if vn30_spot and vn30_ma20 and vn30_ma50:
+        if vn30_spot < vn30_ma20 and vn30_spot < vn30_ma50:
+            bias_score -= 10.0
+            drivers.append(f"VN30 ({vn30_spot:,.1f}) nằm dưới cả MA20 & MA50 (RSI {vn30_rsi or 'N/A'}) — phe bán đang giữ thế chủ động.")
+        elif vn30_spot > vn30_ma20 and vn30_spot > vn30_ma50:
+            bias_score += 10.0
+            drivers.append(f"VN30 ({vn30_spot:,.1f}) giữ vững trên MA20 & MA50 — xu hướng cơ sở ủng hộ lực đỡ trụ.")
+
+    # 4. Pillar distortion & Futures volume surge
+    pillar_distortion = (
+        vn30_pct is not None and vni_pct is not None and abs(vn30_pct - vni_pct) >= 0.45
+    )
+    if pillar_distortion:
+        drivers.append(f"Phát hiện lệch pha trụ (VN30 {vn30_pct:+.2f}% vs VNI {vni_pct:+.2f}%) — dấu hiệu kéo/đạp trụ phục vụ phái sinh.")
+    if vol_ratio is not None and vol_ratio >= 1.2:
+        drivers.append(f"Thanh khoản VN30F1M tăng vọt ({vol_ratio:.2f}x TB 20 phiên) — tổ chức đang đảo vị thế F1→F2 rất mạnh.")
+
+    # Realistic bounded probabilities (30%..72%, never fake certainty!)
+    pull_up_prob = int(round(_clamp(50.0 + bias_score * 0.7, 28.0, 72.0)))
+    push_down_prob = 100 - pull_up_prob
+
+    if pull_up_prob >= 58:
+        bias_code = "SHORT_SQUEEZE_UP"
+        bias_label = f"🟢 Nghiêng Kéo / Ép Short ({pull_up_prob}% Kéo · {push_down_prob}% Đạp)"
+        bias_tone = "good"
+    elif push_down_prob >= 58:
+        bias_code = "PILLAR_DUMP_DOWN"
+        bias_label = f"🔴 Nghiêng Đạp Trụ / Áp lực Bán ({push_down_prob}% Đạp · {pull_up_prob}% Kéo)"
+        bias_tone = "bad"
+    else:
+        bias_code = "TWO_WAY_WHIPSAW"
+        bias_label = f"🟡 Quét 2 Đầu · Giằng co Nhiễu ATC ({pull_up_prob}% Kéo · {push_down_prob}% Đạp)"
+        bias_tone = "warn"
+
+    if sched["window_state"] in ("EXPIRY_DAY", "EXPIRY_WEEK"):
+        action_rule = (
+            "TUẦN ĐÁO HẠN: Tuyệt đối KHÔNG mua đuổi khi trụ kéo xanh giữa tuần, KHÔNG đặt lệnh sát 14:00–14:45 Thứ 5. "
+            "Mọi biến động trụ trong tuần đáo hạn thường bị trả điểm vào sáng Thứ 6 — ưu tiên quan sát chờ qua đáo hạn!"
+        )
+    elif sched["window_state"] == "POST_EXPIRY_PAYBACK":
+        action_rule = (
+            "PHIÊN TRẢ ĐIỂM SAU ĐÁO HẠN: Quan sát 30 phút đầu phiên để xem thị trường trả lại điểm kéo/đạp ảo hôm qua hay tiếp diễn xu hướng thật."
+        )
+    else:
+        action_rule = (
+            f"Chưa vào vùng nhiễu đáo hạn (còn {sched['days_until']} ngày tới {sched['next_expiry_vn']}). "
+            "Theo dõi Basis VN30F1M và dòng tiền ngoại để bám sát xu hướng chính."
+        )
+
+    return {
+        **sched,
+        "vn30f_close": f_close,
+        "vn30_spot": vn30_spot,
+        "basis": basis,
+        "vol_ratio": vol_ratio,
+        "pull_up_prob_pct": pull_up_prob,
+        "push_down_prob_pct": push_down_prob,
+        "bias_code": bias_code,
+        "bias_label": bias_label,
+        "bias_tone": bias_tone,
+        "pillar_distortion": pillar_distortion,
+        "drivers": drivers[:4],
+        "action_rule": action_rule,
+    }
+
+
 def compute_right_hemisphere_v2(
     m: dict[str, Any],
     regime: dict[str, Any],
     allocation: dict[str, Any],
     persist_history: bool = True,
+    today_d: date | None = None,
 ) -> dict[str, Any]:
-    """Assemble all 4 Right-Hemisphere Human-Like Reasoning blocks for CIO Brain v2.0."""
+    """Assemble all 5 Right-Hemisphere Human-Like Reasoning blocks for CIO Brain v2.1."""
     return {
         "leading_vs_lagging": compute_leading_vs_lagging(m),
         "historical_analogs": match_historical_analogs(m, top_k=2),
         "bull_bear_debate": build_bull_bear_debate(m, regime),
         "prediction_scorecard": track_and_grade_predictions(m, regime, allocation, persist=persist_history),
+        "derivatives_expiry": compute_derivatives_expiry_radar(m, regime, today_d=today_d),
     }

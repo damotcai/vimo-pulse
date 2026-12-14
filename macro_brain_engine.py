@@ -62,7 +62,9 @@ def _extract_metrics(payload: dict[str, Any]) -> dict[str, Any]:
     vn_mf = payload.get("vn_money_fx") or {}
     ib = vn_mf.get("interbank") or {}
     deriv = payload.get("vn_deriv_breadth") or {}
-    breadth = deriv.get("breadth") or {}
+    breadth = deriv.get("hose_breadth") or deriv.get("breadth") or {}
+    vn30f = deriv.get("vn30f1m") or {}
+    vn30 = (vn_mkt.get("indices") or {}).get("VN30") or {}
     yc = ((payload.get("rates") or {}).get("yield_curve") or {}).get("latest") or {}
     gold = payload.get("gold_vn") or {}
     fed_next = (kpis.get("fed_rate") or {}).get("next_meeting") or {}
@@ -93,9 +95,18 @@ def _extract_metrics(payload: dict[str, Any]) -> dict[str, Any]:
     ib_latest = ib.get("latest") or {}
     ib_on = _num(ib_latest.get("on")) or _num(ib_latest.get("rate_on"))
 
-    # Breadth
+    # Breadth & VN30F1M Derivatives
     adv = int(_num(breadth.get("advancers"), 0) or 0)
     dec = int(_num(breadth.get("decliners"), 0) or 0)
+    vn30f_vol = _num(vn30f.get("volume"))
+    vn30f_series = vn30f.get("series") or []
+    vn30f_vol_ratio = None
+    if vn30f_vol and len(vn30f_series) >= 5:
+        vols = [float(x["volume"]) for x in vn30f_series[-20:] if x.get("volume")]
+        if vols:
+            avg_v = sum(vols) / len(vols)
+            if avg_v > 0:
+                vn30f_vol_ratio = round(vn30f_vol / avg_v, 2)
 
     # Oil / Geo (read live geopolitics_engine schema: signals[] & petrodollar_divergence)
     geo_signals = geo.get("signals") or []
@@ -163,6 +174,14 @@ def _extract_metrics(payload: dict[str, Any]) -> dict[str, Any]:
         "erp_pct": erp_pct,
         "advancers": adv,
         "decliners": dec,
+        "vn30f_close": _num(vn30f.get("close")),
+        "vn30f_basis": _num(vn30f.get("basis")),
+        "vn30f_vol_ratio": vn30f_vol_ratio,
+        "vn30_close": _num(vn30.get("close")) or _num(vn30f.get("vn30_spot")),
+        "vn30_pct": _num(vn30.get("pct")),
+        "vn30_ma20": _num(vn30.get("ma20")),
+        "vn30_ma50": _num(vn30.get("ma50")),
+        "vn30_rsi": _num(vn30.get("rsi14")),
         "gold_sjc": _num(gold.get("sjc_sell")),
         "gold_spread_mn": _num(gold.get("spread_mn")),
         "geo_score": geo_score,
@@ -560,6 +579,24 @@ def run_paradox_audit(
     if value_trap_active:
         overrides.append("Chống Bẫy Giá Rẻ (Dao rơi): định giá rẻ nhưng chưa giải ngân mạnh vì vĩ mô xấu")
 
+    # 9. VN30F1M Derivatives Expiry Week Guard
+    from macro_brain_v2_reasoning import _expiry_schedule_info
+    exp_sched = _expiry_schedule_info()
+    exp_active = bool(exp_sched["is_expiry_week"])
+    checks.append({
+        "id": "DERIVATIVES_EXPIRY_GUARD",
+        "name": "Khiên Tuần Đáo Hạn Phái Sinh VN30F1M (Chống nhiễu ATC)",
+        "passed": True,
+        "triggered": exp_active,
+        "detail": (
+            f"Đang trong Tuần Đáo Hạn Phái Sinh (Thứ 5, {exp_sched['next_expiry_vn']} · còn {exp_sched['days_until']} ngày) — cấm FOMO theo cú kéo/đạp trụ ảo 14:00–14:45 ATC!"
+            if exp_active else
+            f"Ngoài tuần đáo hạn phái sinh (đáo hạn kế tiếp: Thứ 5, {exp_sched['next_expiry_vn']} · còn {exp_sched['days_until']} ngày)."
+        ),
+    })
+    if exp_active:
+        overrides.append(f"Tuần Đáo Hạn Phái Sinh ({exp_sched['next_expiry_vn']}): cấm FOMO theo kéo/đạp trụ ảo ATC")
+
     passed_count = sum(1 for c in checks if c["passed"])
     triggered_count = sum(1 for c in checks if c["triggered"])
     return {
@@ -854,6 +891,9 @@ def format_brain_telegram_block(brain: dict[str, Any]) -> str:
         )
     if shift.get("shifted"):
         lines.append(f"🚨 <b>{shift.get('banner')}</b>")
+    exp = brain.get("derivatives_expiry") or {}
+    if exp.get("is_expiry_week") or exp.get("is_post_payback"):
+        lines.append(f"📅 <b>Phái sinh VN30F1M:</b> {exp.get('window_label')} | {exp.get('bias_label')}")
     return "\n".join(lines)
 
 
@@ -875,9 +915,11 @@ def compute_macro_brain(
     regime_shift = track_regime_shift(regime, persist=persist_history)
     from macro_brain_v2_reasoning import compute_right_hemisphere_v2
     v2_blocks = compute_right_hemisphere_v2(m, regime, allocation, persist_history=persist_history)
+    from macro_brain_v3_trainer import compute_v3_intelligence
+    v3_blocks = compute_v3_intelligence(payload, regime, persist_training=persist_history)
 
     return {
-        "version": "2.0",
+        "version": "3.0",
         "regime": regime,
         "regime_shift": regime_shift,
         "transmission_chain": chain,
@@ -888,6 +930,10 @@ def compute_macro_brain(
         "historical_analogs": v2_blocks["historical_analogs"],
         "bull_bear_debate": v2_blocks["bull_bear_debate"],
         "prediction_scorecard": v2_blocks["prediction_scorecard"],
+        "derivatives_expiry": v2_blocks["derivatives_expiry"],
+        "training_report": v3_blocks["training_report"],
+        "sector_bridge": v3_blocks["sector_bridge"],
+        "black_swan_radar": v3_blocks["black_swan_radar"],
         "valuation_anchor": {
             "vni_pe": m["vni_pe"],
             "earnings_yield_pct": m["earnings_yield"],

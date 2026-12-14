@@ -847,6 +847,36 @@ class MacroHandler(BaseHTTPRequestHandler):
         try:
             body = self._read_json_body()
 
+            if path == "/api/macro-brain/train":
+                if not self._check_rate_limit("macro_brain_train", limit=10, window_seconds=60.0):
+                    return
+                from macro_brain_v3_trainer import train_brain_on_history
+                dash = _latest_payload or get_cached_dashboard() or build_dashboard(force=False, mode="smart")
+                report = train_brain_on_history(dash, persist=True)
+                self._send_json(report)
+                return
+
+            if path == "/api/macro-brain/simulate":
+                if not self._check_rate_limit("macro_brain_sim", limit=40, window_seconds=60.0):
+                    return
+                from macro_brain_v3_trainer import simulate_macro_shock
+                dash = _latest_payload or get_cached_dashboard() or build_dashboard(force=False, mode="smart")
+                def _opt_f(k):
+                    v = body.get(k)
+                    return float(v) if v is not None and v != "" else None
+                vni_ma = body.get("vni_above_ma50")
+                vni_bool = bool(vni_ma) if vni_ma is not None else None
+                res = simulate_macro_shock(
+                    dash,
+                    us10y=_opt_f("us10y"),
+                    dxy=_opt_f("dxy"),
+                    core_pce=_opt_f("core_pce"),
+                    fx_ceiling_ratio=_opt_f("fx_ceiling_ratio"),
+                    vni_above_ma50=vni_bool,
+                )
+                self._send_json(res)
+                return
+
             if path == "/api/bctc/scrape":
                 if not self._check_rate_limit("bctc_scrape", limit=10, window_seconds=60.0):
                     return
