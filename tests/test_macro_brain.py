@@ -314,10 +314,20 @@ class TestMacroBrainEngine(unittest.TestCase):
         self.assertEqual(br["convergence_leaders"][0]["code"], "VNENE")
         self.assertEqual(br["double_avoid"][0]["code"], "VNREAL")
 
-        # 3. Black-Swan News Scanner
-        p["news"] = {"global": [{"title": "US announces new tariff hike amid Middle East oil surge"}]}
+        # 3. Black-Swan News Scanner (no false positives on generic bonds or VN SBV -> China!)
+        p["news"] = {
+            "global": [
+                {"title": "US announces new tariff hike amid Middle East oil surge"},
+                {"title": "Vay vốn từ thị trường trái phiếu: Các chính phủ yếu khó cạnh tranh AI"},
+                {"title": "Dragon Capital: NHNN bơm tiền mạnh nhất từ đầu năm, lãi suất có cơ hội hạ nhiệt"},
+            ]
+        }
         sw = scan_black_swan_and_news_narrative(p)
         self.assertGreaterEqual(sw["risk_hits"], 2)
+        cat_ids = {c["id"] for c in sw["catalysts"]}
+        self.assertIn("VN_SBV_LIQUIDITY", cat_ids)
+        self.assertNotIn("CHINA_STIMULUS", cat_ids)
+        self.assertNotIn("BANKING_CREDIT_STRESS", cat_ids)
 
         # 4. Interactive Stress-Test Simulator
         sim_shock = simulate_macro_shock(p, us10y=5.3, dxy=108.5, core_pce=3.6, fx_ceiling_ratio=99.8, vni_above_ma50=False)
@@ -326,6 +336,13 @@ class TestMacroBrainEngine(unittest.TestCase):
         sim_pivot = simulate_macro_shock(p, us10y=3.7, dxy=98.5, core_pce=2.2, fx_ceiling_ratio=95.5, vni_above_ma50=True)
         self.assertIn(sim_pivot["regime"]["code"], ("GOLDILOCKS", "EARLY_RECOVERY"))
         self.assertGreaterEqual(sim_pivot["allocation"]["max_equity_pct"], 60)
+
+        # 5. Daily Self-Learning Cycle contract
+        from macro_brain_v3_trainer import run_daily_self_learning_cycle
+        dl = run_daily_self_learning_cycle(p, persist=False)
+        self.assertTrue(dl["learned"])
+        self.assertIn("calibrated_weights", dl["entry"])
+        self.assertGreaterEqual(dl["entry"]["sessions_trained"], 60)
 
 
 if __name__ == "__main__":
