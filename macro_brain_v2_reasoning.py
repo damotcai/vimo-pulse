@@ -333,9 +333,10 @@ def track_and_grade_predictions(
     hist: dict[str, Any] = {}
     try:
         from db_store import macro_db
-        snap = macro_db.load_source_snapshot("macro_brain_predictions_v1")
-        if isinstance(snap, dict):
-            hist = dict(snap)
+        snap = macro_db.get_source_snapshot("macro_brain_predictions_v1")
+        data = snap.get("data") if isinstance(snap, dict) else None
+        if isinstance(data, dict):
+            hist = dict(data)
     except Exception:
         hist = {}
 

@@ -32,6 +32,7 @@ from bctc_macro_engine import (
     scrape_universe,
 )
 from db_store import macro_db
+import gemini_brain_engine
 from macro_brain_engine import compute_macro_brain
 from macro_fetcher import build_dashboard, fetch_calendar_fast, fetch_watchlist_stocks, get_cached_dashboard
 from trading_pro_engine import analyze_trading_ticker, scan_trading_universe
@@ -493,12 +494,25 @@ class MacroHandler(BaseHTTPRequestHandler):
                 self._send_internal_error("GET /api/macro-brain", exc)
             return
 
+        if path == "/api/macro-brain/ai-latest":
+            try:
+                cached = gemini_brain_engine.get_latest_cached_thesis()
+                cfg = gemini_brain_engine.get_config(include_secret=False)
+                if cached:
+                    self._send_json({**cached, "configured": cfg["configured"], "enabled": cfg["enabled"]})
+                else:
+                    self._send_json({"available": False, "configured": cfg["configured"], "enabled": cfg["enabled"]})
+            except Exception as exc:
+                self._send_internal_error("GET /api/macro-brain/ai-latest", exc)
+            return
+
         if path == "/api/admin/status":
             pin = (self.headers.get("X-Admin-Pin") or "").strip()
             auth = admin_auth.get_auth_status(pin)
             out: dict = {"auth": auth}
             if auth["authenticated"]:
                 out["alerts"] = alert_daemon.get_status()
+                out["gemini"] = gemini_brain_engine.get_config(include_secret=False)
             self._send_json(out)
             return
 
@@ -950,7 +964,52 @@ class MacroHandler(BaseHTTPRequestHandler):
                 if not admin_auth.verify_pin(pin):
                     self._send_json({"ok": False, "error": "Mã PIN Admin không đúng."}, status=401)
                     return
-                self._send_json({"ok": True, "auth": admin_auth.get_auth_status(pin), "alerts": alert_daemon.get_status()})
+                self._send_json({
+                    "ok": True,
+                    "auth": admin_auth.get_auth_status(pin),
+                    "alerts": alert_daemon.get_status(),
+                    "gemini": gemini_brain_engine.get_config(include_secret=False),
+                })
+                return
+
+            if path == "/api/admin/gemini":
+                if not self._require_admin():
+                    return
+                if not self._check_rate_limit("admin_gemini_cfg", limit=15, window_seconds=60.0):
+                    return
+                action = str(body.get("action") or "save").strip().lower()
+                if action == "clear":
+                    cfg = gemini_brain_engine.save_config(clear_key=True)
+                else:
+                    cfg = gemini_brain_engine.save_config(
+                        api_key=body.get("api_key"),
+                        model=body.get("model"),
+                        enabled=body.get("enabled"),
+                    )
+                self._send_json({"status": "ok", "gemini": cfg})
+                return
+
+            if path == "/api/admin/gemini/test":
+                if not self._require_admin():
+                    return
+                if not self._check_rate_limit("admin_gemini_test", limit=6, window_seconds=60.0):
+                    return
+                res = gemini_brain_engine.test_gemini_connection()
+                self._send_json({"status": "ok", "result": res, "gemini": gemini_brain_engine.get_config(include_secret=False)})
+                return
+
+            if path == "/api/macro-brain/ai-think":
+                if not self._require_admin():
+                    return
+                if not self._check_rate_limit("macro_brain_ai_think", limit=10, window_seconds=60.0):
+                    return
+                dash = _latest_payload or get_cached_dashboard() or build_dashboard(force=False, mode="smart")
+                if not dash.get("macro_brain"):
+                    dash["macro_brain"] = compute_macro_brain(dash, persist_history=False)
+                q = str(body.get("question") or "").strip()
+                force = bool(body.get("force", True))
+                res = gemini_brain_engine.run_open_world_reasoning(dash, custom_question=q, force=force)
+                self._send_json(res)
                 return
 
             if path == "/api/alerts/config":

@@ -495,9 +495,10 @@ def load_latest_trained_model() -> dict[str, Any] | None:
     """Load the latest persisted walk-forward trained model & calibrated weights from SQLite."""
     try:
         from db_store import macro_db
-        snap = macro_db.load_source_snapshot("macro_brain_v3_trained_model_v1")
-        if isinstance(snap, dict) and snap.get("trained"):
-            return snap
+        snap = macro_db.get_source_snapshot("macro_brain_v3_trained_model_v1")
+        data = snap.get("data") if isinstance(snap, dict) else None
+        if isinstance(data, dict) and data.get("trained"):
+            return data
     except Exception:
         pass
     return None
@@ -507,9 +508,10 @@ def load_daily_learning_journal(limit: int = 7) -> list[dict[str, Any]]:
     """Return latest daily auto-learning log entries from SQLite."""
     try:
         from db_store import macro_db
-        snap = macro_db.load_source_snapshot("macro_brain_learning_log_v1")
-        if isinstance(snap, list):
-            return snap[:limit]
+        snap = macro_db.get_source_snapshot("macro_brain_learning_log_v1")
+        data = snap.get("data") if isinstance(snap, dict) else None
+        if isinstance(data, list):
+            return data[:limit]
     except Exception:
         pass
     return []
