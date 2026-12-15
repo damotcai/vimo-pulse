@@ -482,6 +482,19 @@
 
         ${swanHtml}
 
+        <div class="mb-box" id="mb-gemini-box" style="margin-top:14px;border-top:2px solid #a855f7">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">
+            <div class="mb-subhead" style="margin:0;color:#c084fc">✨ Bán Cầu Phải Mở — Tư Duy Tự Do Gemini AI (Khóa Kỷ Luật Bán Cầu Trái)</div>
+            <span id="mb-gem-meta" style="font-size:11.5px;color:var(--text-muted,#94a3b8)">Đang kiểm tra trạng thái Gemini AI...</span>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+            <input type="text" id="mb-gem-question" maxlength="320" placeholder="Hỏi Bộ Não AI bất kỳ kịch bản nào (VD: Mỹ đánh thuế VN thì ngành nào sống sót?)"
+              style="flex:1;min-width:220px;padding:8px 12px;border-radius:9px;border:1px solid var(--border,rgba(148,163,184,.25));background:rgba(15,23,42,.35);color:var(--text-main,#f8fafc);font-size:12.5px" />
+            <button type="button" class="mb-btn-mini" id="btn-mb-gem-think" style="background:rgba(168,85,247,.20);border-color:rgba(168,85,247,.45)">🧠 Suy luận AI ngay</button>
+          </div>
+          <div id="mb-gem-output" style="font-size:12.3px;line-height:1.55;color:var(--text-muted,#cbd5e1)"></div>
+        </div>
+
         ${simHtml}
 
         <div class="mb-v2-grid">
@@ -569,6 +582,80 @@
 
     const btnSim = document.getElementById("btn-mb-sim-run");
     if (btnSim) btnSim.onclick = runSim;
+
+    // Bind Open-World Gemini AI Right-Hemisphere panel
+    const renderGemResult = (res) => {
+      const out = document.getElementById("mb-gem-output");
+      const metaEl = document.getElementById("mb-gem-meta");
+      if (!out) return;
+      if (!res || !res.available) {
+        if (metaEl) metaEl.textContent = res && res.configured ? "Đã cài Key · Chưa chạy phân tích" : "Chưa cài API Key";
+        out.innerHTML = res && res.configured
+          ? `Đã sẵn sàng Gemini AI! Bấm <b>🧠 Suy luận AI ngay</b> (cần mở khóa 🔒 Admin) để Bộ Não phân tích chuyên sâu không giới hạn.`
+          : `Mở khóa <b>🔒 Admin</b> ở góc trên → dán <b>Gemini API Key</b> để kích hoạt Bán cầu Phải Mở (tư duy linh hoạt mọi kịch bản &amp; thiên nga đen).`;
+        return;
+      }
+      if (metaEl) {
+        metaEl.textContent = `Model: ${res.model || "gemini"} · ${res.generated_at_vn || ""}${res.from_cache ? " (Cache)" : ""} · Khóa trần CP ≤ ${res.guardrail_max_equity_pct}%`;
+      }
+      const risks = (res.hidden_risks || []).map((x) => `<li>${esc(x)}</li>`).join("");
+      const opps = (res.hidden_opportunities || []).map((x) => `<li>${esc(x)}</li>`).join("");
+      out.innerHTML = `
+        ${res.custom_question ? `<div style="margin-bottom:6px;font-size:12px;color:#c084fc"><b>Câu hỏi chủ quỹ:</b> ${esc(res.custom_question)}</div>` : ""}
+        <div style="padding:10px 12px;border-radius:9px;background:rgba(168,85,247,.09);border-left:3px solid #a855f7;color:var(--text-main,#f8fafc);margin-bottom:9px">
+          <b>Luận điểm CIO AI:</b> ${esc(res.executive_thesis)}
+        </div>
+        <div class="mb-debate-cols">
+          <div class="mb-debate-col" style="border-top:2px solid var(--bad,#f43f5e)">
+            <b style="color:var(--bad,#f43f5e)">⚠️ Rủi ro ẩn / Thiên nga đen</b>
+            <ul>${risks}</ul>
+          </div>
+          <div class="mb-debate-col" style="border-top:2px solid var(--good,#10b981)">
+            <b style="color:var(--good,#10b981)">💎 Cơ hội ngầm / Bất đối xứng</b>
+            <ul>${opps}</ul>
+          </div>
+        </div>
+        <div style="margin-top:8px;padding:8px 10px;border-radius:8px;background:rgba(148,163,184,.06)">
+          <div><b>🔄 Góc nhìn ngược đám đông:</b> ${esc(res.contrarian_view)}</div>
+          <div style="margin-top:4px;color:var(--accent,#38bdf8)"><b>🎯 Kế hoạch 7 ngày tới:</b> ${esc(res.action_plan_7d)}</div>
+        </div>`;
+    };
+
+    fetch("/api/macro-brain/ai-latest", { cache: "no-store" })
+      .then((r) => r.json())
+      .then(renderGemResult)
+      .catch(() => {});
+
+    const btnGem = document.getElementById("btn-mb-gem-think");
+    if (btnGem) {
+      btnGem.onclick = async () => {
+        const out = document.getElementById("mb-gem-output");
+        const q = document.getElementById("mb-gem-question")?.value.trim() || "";
+        btnGem.disabled = true;
+        btnGem.textContent = "⏳ AI đang suy luận...";
+        if (out) out.textContent = "⏳ Gemini AI đang đọc toàn bộ vĩ mô, dòng tiền & tin nóng để suy luận...";
+        try {
+          const r = await fetch("/api/macro-brain/ai-think", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", ...(window.VimoAdmin ? window.VimoAdmin.authHeaders() : {}) },
+            body: JSON.stringify({ question: q, force: true }),
+          });
+          const res = await r.json();
+          if (r.status === 401 && window.VimoAdmin) {
+            window.VimoAdmin.openModal("🔒 Nhập Mã PIN Admin để gọi Gemini AI suy luận (bảo vệ quota API Key của bạn).");
+            if (out) out.textContent = "🔒 Cần mở khóa Admin để kích hoạt suy luận Gemini AI.";
+            return;
+          }
+          if (!r.ok) throw new Error(res.error || `HTTP ${r.status}`);
+          renderGemResult(res);
+        } catch (e) {
+          if (out) out.textContent = `⚠️ ${e.message || "Lỗi gọi Gemini AI"}`;
+        } finally {
+          btnGem.disabled = false;
+          btnGem.textContent = "🧠 Suy luận AI ngay";
+        }
+      };
+    }
     mount.querySelectorAll("[data-sim-preset]").forEach((btn) => {
       btn.onclick = () => {
         const mode = btn.getAttribute("data-sim-preset");

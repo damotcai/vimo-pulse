@@ -153,6 +153,57 @@
     }
   }
 
+  async function saveGeminiConfig(payload) {
+    state.busy = true;
+    state.msg = payload.action === "clear" ? "Đang xóa Gemini API Key..." : "Đang lưu Gemini API Key an toàn vào SQLite...";
+    state.msgTone = "warn";
+    renderModal();
+    try {
+      const resp = await fetch("/api/admin/gemini", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...authHeaders() },
+        body: JSON.stringify(payload),
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.error || `HTTP ${resp.status}`);
+      if (data.gemini && state.status) state.status.gemini = data.gemini;
+      state.msg = payload.action === "clear"
+        ? "✅ Đã xóa Gemini API Key khỏi máy chủ."
+        : `✅ Đã lưu Gemini API Key an toàn (${data.gemini?.masked_key || "OK"} · ${data.gemini?.model || ""}).`;
+      state.msgTone = "good";
+    } catch (e) {
+      state.msg = `❌ Lỗi lưu Gemini API: ${e.message}`;
+      state.msgTone = "bad";
+    } finally {
+      state.busy = false;
+      renderModal();
+    }
+  }
+
+  async function testGeminiConfig() {
+    state.busy = true;
+    state.msg = "Đang kiểm tra kết nối Gemini API...";
+    state.msgTone = "warn";
+    renderModal();
+    try {
+      const resp = await fetch("/api/admin/gemini/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...authHeaders() },
+        body: "{}",
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.error || `HTTP ${resp.status}`);
+      state.msg = `✅ Kết nối Gemini AI (${data.result?.model || ""}) THÀNH CÔNG! Bộ Não đã mở khóa Bán cầu Phải Mở.`;
+      state.msgTone = "good";
+    } catch (e) {
+      state.msg = `❌ Test Gemini thất bại: ${e.message}`;
+      state.msgTone = "bad";
+    } finally {
+      state.busy = false;
+      renderModal();
+    }
+  }
+
   function ensureModalEl() {
     let el = document.getElementById("admin-modal-backdrop");
     if (!el) {
@@ -193,6 +244,7 @@
 
     const cfg = (state.status && state.status.alerts && state.status.alerts.config) || {};
     const rt = (state.status && state.status.alerts && state.status.alerts.runtime) || {};
+    const gem = (state.status && state.status.gemini) || {};
     const authHint = (state.status && state.status.auth && state.status.auth.hint) || "";
     const msgCol = state.msgTone === "good" ? "#34d399" : state.msgTone === "bad" ? "#fb7185" : "#fbbf24";
 
@@ -200,7 +252,7 @@
     if (!state.unlocked) {
       bodyHtml = `
         <p style="font-size:13px;color:var(--text-muted);margin:0 0 12px">
-          Website đang ở <strong>Chế độ Khách (xem tự do)</strong>. Nhập <strong>Mã PIN Admin (hoainguyen)</strong> để mở khóa chỉnh sửa Sổ đen Liêm chính, nạp/xóa Tin đồn và cấu hình Cảnh báo Telegram 24/7.
+          Website đang ở <strong>Chế độ Khách (xem tự do)</strong>. Nhập <strong>Mã PIN Admin (hoainguyen)</strong> để mở khóa nạp/xóa Tin đồn, cấu hình <strong>Gemini AI API</strong> cho Bộ Não và Cảnh báo Telegram 24/7.
         </p>
         <form id="adm-pin-form" style="display:flex;gap:8px;align-items:center">
           <input type="password" id="adm-pin-input" autocomplete="current-password" placeholder="Nhập Mã PIN Admin..." style="flex:1;height:38px;padding:0 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg-card);color:var(--text);font-size:14px" required />
@@ -258,6 +310,40 @@
               <button type="button" class="btn-icon" data-adm-test="vn30" ${state.busy ? "disabled" : ""}>🛰️ Quét thử VN30</button>
             </div>
           </div>
+        </form>
+
+        <form id="adm-gemini-form" style="display:grid;gap:10px;margin-top:16px;padding-top:14px;border-top:1px dashed var(--border)">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+            <strong style="font-size:13px;color:#38bdf8">🧠 Gemini AI API — Mở khóa Bán cầu Phải Mở (CIO BRAIN v3.5)</strong>
+            <span style="font-size:11.5px;color:${gem.configured ? "#34d399" : "var(--text-muted)"}">
+              ${gem.configured ? `✅ Đã lưu (${esc(gem.masked_key)})` : "Chưa nhập API Key"}
+            </span>
+          </div>
+          <div style="display:grid;grid-template-columns:1.4fr 1fr;gap:8px">
+            <label style="font-size:12px;color:var(--text-muted)">
+              Gemini API Key (lưu kín trong SQLite, không bao giờ lộ ra ngoài)
+              <input type="password" id="adm-gem-key" autocomplete="off" placeholder="Dán AIza... (để trống nếu giữ key cũ)" style="width:100%;margin-top:4px;height:36px;padding:0 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg-card);color:var(--text);font-size:12.5px" />
+            </label>
+            <label style="font-size:12px;color:var(--text-muted)">
+              Model suy luận
+              <select id="adm-gem-model" style="width:100%;margin-top:4px;height:36px;padding:0 8px;border-radius:8px;border:1px solid var(--border);background:var(--bg-card);color:var(--text);font-size:12.5px">
+                <option value="gemini-2.5-flash" ${gem.model === "gemini-2.5-flash" || !gem.model ? "selected" : ""}>gemini-2.5-flash (Nhanh · Khuyên dùng)</option>
+                <option value="gemini-2.5-pro" ${gem.model === "gemini-2.5-pro" ? "selected" : ""}>gemini-2.5-pro (Suy luận sâu nhất)</option>
+                <option value="gemini-2.0-flash" ${gem.model === "gemini-2.0-flash" ? "selected" : ""}>gemini-2.0-flash (Nhẹ · Tiết kiệm)</option>
+              </select>
+            </label>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+            <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer">
+              <input type="checkbox" id="adm-gem-en" ${gem.enabled !== false ? "checked" : ""} />
+              <span>Bật Bán cầu Phải Mở (Gemini AI)</span>
+            </label>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button type="submit" class="btn-primary" ${state.busy ? "disabled" : ""}>💾 Lưu Gemini Key</button>
+              <button type="button" class="btn-icon" id="adm-gem-test" ${state.busy || !gem.configured ? "disabled" : ""}>🧪 Test Gemini</button>
+              ${gem.configured ? `<button type="button" class="btn-icon" id="adm-gem-clear" style="color:#fb7185" ${state.busy ? "disabled" : ""}>🗑️ Xóa Key</button>` : ""}
+            </div>
+          </div>
         </form>`;
     }
 
@@ -295,6 +381,17 @@
     el.querySelectorAll("[data-adm-test]").forEach((b) => {
       b.addEventListener("click", () => triggerAlertTest(b.dataset.admTest));
     });
+    el.querySelector("#adm-gemini-form")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      saveGeminiConfig({
+        action: "save",
+        api_key: el.querySelector("#adm-gem-key")?.value || "",
+        model: el.querySelector("#adm-gem-model")?.value || "gemini-2.5-flash",
+        enabled: Boolean(el.querySelector("#adm-gem-en")?.checked),
+      });
+    });
+    el.querySelector("#adm-gem-test")?.addEventListener("click", testGeminiConfig);
+    el.querySelector("#adm-gem-clear")?.addEventListener("click", () => saveGeminiConfig({ action: "clear" }));
   }
 
   // =========================================================================
