@@ -251,6 +251,9 @@
              </div>
            </div>
            <div id="mb-train-summary" style="font-size:11.9px;line-height:1.5;color:var(--text-muted,#cbd5e1)">${esc(train.summary)}</div>
+           <div style="margin-top:6px;font-size:11.4px;color:var(--accent,#38bdf8)">
+             🤖 <b>Vòng lặp Tự học hàng ngày:</b> Tự chạy ngầm lúc <b>${esc(train.auto_learn_schedule || "18:00 T2–T6")}</b> &amp; tự nạp trọng số tối ưu cho phiên kế tiếp.${(train.learning_journal || []).length ? ` (Gần nhất: ${esc(train.learning_journal[0].ran_at_vn)})` : ""}
+           </div>
          </div>`
       : "";
 

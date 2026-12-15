@@ -371,9 +371,9 @@
           <div class="cio-30s-sub">${esc(topTxt)} ↗</div>
         </button>
         <button type="button" class="cio-30s-card" data-jump-tab="integrity">
-          <div class="cio-30s-lbl">🛡️ KHIÊN LIÊM CHÍNH</div>
-          <div class="cio-30s-val" style="color:#fb7185">${esc(state.blacklistCount)} mã Cấm mua (${esc(state.blacklistTickers.slice(0, 3).join(", "))})</div>
-          <div class="cio-30s-sub">NewF319 · Facebook · Radar VN30 ↗</div>
+          <div class="cio-30s-lbl">🗣️ SOI TIN ĐỒN (≤ 30 NGÀY)</div>
+          <div class="cio-30s-val" style="color:#fbbf24">NewF319 · Đội nhóm · Báo chí</div>
+          <div class="cio-30s-sub">Chỉ lọc tin tươi ≤ 30 ngày ↗</div>
         </button>
         <button type="button" class="cio-30s-card" data-jump-tab="news">
           <div class="cio-30s-lbl">⚡ LỊCH MỸ ★★★ SẮP TỚI</div>
@@ -405,7 +405,7 @@
     const tabs = [
       { tab: "mindmap", icon: "🧭", label: "Bản đồ" },
       { tab: "strategy", icon: "📊", label: "Chiến lược" },
-      { tab: "integrity", icon: "🛡️", label: "Liêm chính" },
+      { tab: "integrity", icon: "🗣️", label: "Tin đồn" },
       { tab: "trading", icon: "⚡", label: "Trading" },
       { tab: "fx", icon: "🇻🇳", label: "Vĩ mô VN" },
     ];
@@ -467,7 +467,7 @@
     { icon: "🔥", title: "Lạm phát Mỹ (CPI · Core PCE · PPI)", sub: "Vĩ mô Mỹ & Fed · Dữ liệu BLS & BEA", tab: "rates", selector: "#chart-inflation", kw: "lam phat cpi pce ppi inflation mi my" },
     { icon: "🏭", title: "PMI Sản xuất & Dịch vụ · Việc làm Mỹ (Nonfarm)", sub: "Vĩ mô Mỹ & Fed · Sức khỏe kinh tế thực", tab: "rates", selector: "#chart-pmi", kw: "pmi ism nonfarm viec lam that nghiep labor" },
     { icon: "📅", title: "Lịch Kinh tế Mỹ ★★★ & Tin Chính sách VN", sub: "Lịch công bố CPI, FOMC, NFP theo giờ VN", tab: "news", selector: null, kw: "lich kinh te tin tuc su kien fomc cpi nfp" },
-    { icon: "🛡️", title: "Bộ não Liêm chính · Sổ đen · Tin đồn NewF319 / Facebook", sub: "Lọc gian lận kinh doanh, đội lái úp bô & xả hàng sớm", tab: "integrity", selector: "#sec-integrity-shield", kw: "liem chinh gian lan lua dao so den tin don newf319 f319 facebook doi lai up bo ro ri pnj" },
+    { icon: "🗣️", title: "Soi Tin Đồn Cổ Phiếu (NewF319 · Facebook · ≤ 30 ngày)", sub: "Chỉ lọc tin đồn tươi trong 30 ngày gần nhất — chống báo giả", tab: "integrity", selector: null, kw: "soi tin don newf319 f319 facebook doi nhom lai up bo thao tung tin xau" },
     { icon: "🧭", title: "Bản đồ Tư duy & Địa chính trị (Dầu Brent · VIX · USD/CNY)", sub: "Toàn cảnh 5 tầng Top-Down · Petrodollar · Hang Seng", tab: "mindmap", selector: null, kw: "ban do tu duy mindmap dia chinh tri dau brent vix hyg cny hang seng" },
     { icon: "🧠", title: "Bộ Não Suy Luận Vĩ Mô Hiện Đại (6 Chế độ · Đáo hạn Phái sinh · 9 Khiên)", sub: "Truyền dẫn Mỹ→VN · Radar Đáo hạn VN30F1M · Chống mâu thuẫn tự động", tab: "mindmap", selector: "#sec-macro-brain", kw: "bo nao suy luan vi mo che do kich ban truyen dan qua nhiet dinh lam goldilocks erp chong mau thuan dao han phai sinh vn30f1m basis atc" },
     { icon: "🎯", title: "Chiến lược Đầu tư & VN-Index (Tỷ trọng · Khối ngoại)", sub: "La bàn Vĩ mô · Phân bổ tài sản · Dòng tiền ngoại", tab: "strategy", selector: null, kw: "chien luoc vnindex vn index ty trong khoi ngoai phai sinh" },
@@ -541,7 +541,7 @@
       const rawUp = String(raw || "").trim().toUpperCase();
       if (/^[A-Z0-9]{3}$/.test(rawUp)) {
         out.unshift(
-          { icon: "🛡️", title: `Soi Liêm chính & Tin đồn mã ${rawUp}`, sub: "Kiểm tra Sổ đen · NewF319 · Xả hàng nội bộ", tab: "integrity", action: "integrity_check", ticker: rawUp },
+          { icon: "🗣️", title: `Soi Tin Đồn mã ${rawUp} (≤ 30 ngày)`, sub: "Quét tin đồn tươi NewF319 · Đội nhóm · Báo chí", tab: "integrity", action: "integrity_check", ticker: rawUp },
           { icon: "⚡", title: `Phân tích Trading Ngắn hạn ${rawUp}`, sub: "Biểu đồ Nến EMA 34/89/200 · Radar Cực Xấu", tab: "trading", action: "trading_open", ticker: rawUp }
         );
       }
@@ -552,7 +552,7 @@
       fx: "Vĩ mô VN",
       rates: "Vĩ mô Mỹ",
       news: "Lịch & Tin",
-      integrity: "Liêm chính",
+      integrity: "Tin đồn",
       mindmap: "Bản đồ",
       strategy: "Chiến lược",
       fusion: "3-in-1",

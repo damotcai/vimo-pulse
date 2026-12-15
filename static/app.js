@@ -28,7 +28,7 @@
     mindmap: "Bản đồ Tư duy Đầu tư",
     strategy: "Chiến lược & VN-Index",
     fusion: "Hội tụ 3-in-1 & Dòng tiền Ngành",
-    integrity: "🛡️ Bộ não Liêm chính · Tin đồn NewF319 / Facebook · Radar Rò rỉ",
+    integrity: "🗣️ Soi Tin Đồn Thị Trường (NewF319 · Facebook · ≤ 30 ngày)",
     trading: "Trading Ngắn hạn · Nến EMA 34/89/200",
     wyckoff: "Wyckoff VSA × Vĩ mô",
     bctc: "BCTC × Vĩ mô Pro",
