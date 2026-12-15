@@ -652,6 +652,29 @@ def compute_regime_allocation(m: dict[str, Any], regime: dict[str, Any]) -> dict
         alloc["equity"] = 35
         alloc["cash"] += diff
 
+    # Self-learning feedback loop: apply latest calibrated walk-forward equity cap safely
+    calibrated_applied = False
+    try:
+        from macro_brain_v3_trainer import load_latest_trained_model
+        trained = load_latest_trained_model()
+        cw = (trained or {}).get("calibrated_weights") or {}
+        if code in ("GOLDILOCKS", "EARLY_RECOVERY") and cw.get("risk_on_equity_pct"):
+            target_cap = int(cw["risk_on_equity_pct"])
+            if alloc["equity"] > target_cap:
+                diff = alloc["equity"] - target_cap
+                alloc["equity"] = target_cap
+                alloc["cash"] += diff
+                calibrated_applied = True
+        elif code in ("OVERHEATING", "STAGFLATION", "LIQUIDITY_CRISIS") and cw.get("defensive_equity_pct"):
+            target_cap = int(cw["defensive_equity_pct"])
+            if alloc["equity"] > target_cap:
+                diff = alloc["equity"] - target_cap
+                alloc["equity"] = target_cap
+                alloc["cash"] += diff
+                calibrated_applied = True
+    except Exception:
+        pass
+
     # Normalize strictly to 100
     total = sum(alloc.values())
     if total != 100:
@@ -659,6 +682,7 @@ def compute_regime_allocation(m: dict[str, Any], regime: dict[str, Any]) -> dict
 
     return {
         "max_equity_pct": alloc["equity"],
+        "calibrated_applied": calibrated_applied,
         "buckets": [
             {"key": "equity", "label": "Cổ phiếu VN (Đầu ngành)", "pct": alloc["equity"], "tone": "accent"},
             {"key": "cash", "label": "Tiền mặt & Tiết kiệm", "pct": alloc["cash"], "tone": "good"},

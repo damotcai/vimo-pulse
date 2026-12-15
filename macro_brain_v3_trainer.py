@@ -313,21 +313,31 @@ CATALYST_THEMES: list[dict[str, Any]] = [
         "id": "BANKING_CREDIT_STRESS",
         "label": "Rủi ro Thanh khoản / Ngân hàng / Trái phiếu",
         "tone": "bad",
-        "keywords": [r"bank run", r"phá sản", r"vỡ nợ", r"trái phiếu", r"hút tín phiếu", r"thanh khoản căng", r"default"],
+        "keywords": [
+            r"bank run", r"khủng hoảng ngân hàng", r"phá sản", r"vỡ nợ trái phiếu",
+            r"chậm trả trái phiếu", r"hút tín phiếu", r"thanh khoản căng", r"căng thanh khoản", r"vỡ nợ",
+        ],
         "impact": "Nguy cơ rút thanh khoản hệ thống — ưu tiên tuyệt đối Tiền mặt & ngân hàng Big4 an toàn.",
     },
     {
         "id": "FED_PIVOT_DOVISH",
         "label": "Tín hiệu Fed Bồ câu / Hạ lãi suất",
         "tone": "good",
-        "keywords": [r"rate cut", r"hạ lãi suất", r"cắt giảm lãi suất", r"dovish", r"bồ câu", r"fed pivot", r"nới lỏng"],
+        "keywords": [r"rate cut", r"fed hạ lãi suất", r"fed cắt giảm lãi suất", r"dovish", r"bồ câu", r"fed pivot"],
         "impact": "Chất xúc tác cực mạnh giúp DXY hạ nhiệt và kích hoạt sóng hồi Chứng khoán + Crypto.",
+    },
+    {
+        "id": "VN_SBV_LIQUIDITY",
+        "label": "NHNN Việt Nam Hỗ trợ Thanh khoản / Lãi suất",
+        "tone": "good",
+        "keywords": [r"nhnn bơm tiền", r"ngân hàng nhà nước bơm", r"ngừng hút tín phiếu", r"nới room tín dụng", r"lãi suất có cơ hội hạ nhiệt"],
+        "impact": "Giảm áp lực thanh khoản nội địa VN, hỗ trợ tâm lý nhóm Ngân hàng, Chứng khoán & BĐS sạch nợ.",
     },
     {
         "id": "CHINA_STIMULUS",
         "label": "Gói Kích thích Kinh tế Trung Quốc",
         "tone": "good",
-        "keywords": [r"china stimulus", r"trung quốc kích thích", r"bơm tiền", r"pboc", r"nới lỏng trung quốc"],
+        "keywords": [r"china stimulus", r"trung quốc kích thích", r"trung quốc bơm tiền", r"pboc", r"nới lỏng trung quốc"],
         "impact": "Hỗ trợ mạnh giá hàng hóa cơ bản, Thép (HPG), Xuất khẩu và dòng tiền châu Á.",
     },
     {
@@ -481,14 +491,83 @@ def simulate_macro_shock(
     }
 
 
+def load_latest_trained_model() -> dict[str, Any] | None:
+    """Load the latest persisted walk-forward trained model & calibrated weights from SQLite."""
+    try:
+        from db_store import macro_db
+        snap = macro_db.load_source_snapshot("macro_brain_v3_trained_model_v1")
+        if isinstance(snap, dict) and snap.get("trained"):
+            return snap
+    except Exception:
+        pass
+    return None
+
+
+def load_daily_learning_journal(limit: int = 7) -> list[dict[str, Any]]:
+    """Return latest daily auto-learning log entries from SQLite."""
+    try:
+        from db_store import macro_db
+        snap = macro_db.load_source_snapshot("macro_brain_learning_log_v1")
+        if isinstance(snap, list):
+            return snap[:limit]
+    except Exception:
+        pass
+    return []
+
+
+def run_daily_self_learning_cycle(payload: dict[str, Any], persist: bool = True) -> dict[str, Any]:
+    """
+    Autonomous 18:00 T2-T6 Daily Self-Learning Cycle (after HOSE closes):
+      1. Re-trains walk-forward model on the newest daily VN-Index bar & updates calibrated_weights.
+      2. Re-runs Macro Brain so Prediction Scorecard grades elapsed 5D/15D/30D calls & logs today.
+      3. Appends an entry into `macro_brain_learning_log_v1` (last 30 trading days).
+    """
+    from macro_brain_engine import compute_macro_brain
+
+    today_vn = datetime.now(VN_TZ).strftime("%d/%m/%Y")
+    today_ymd = datetime.now(VN_TZ).strftime("%Y-%m-%d")
+    trained = train_brain_on_history(payload, persist=persist)
+    brain = compute_macro_brain(payload, persist_history=persist)
+    sc = brain.get("prediction_scorecard") or {}
+    reg = brain.get("regime") or {}
+
+    entry = {
+        "date_ymd": today_ymd,
+        "date_vn": today_vn,
+        "ran_at_vn": datetime.now(VN_TZ).strftime("%H:%M · %d/%m/%Y"),
+        "sessions_trained": trained.get("sessions_trained", 0),
+        "overall_accuracy_pct": trained.get("overall_accuracy_pct"),
+        "defensive_hit_rate_pct": trained.get("defensive_hit_rate_pct"),
+        "calibrated_weights": trained.get("calibrated_weights") or {},
+        "regime_short": reg.get("short") or reg.get("code"),
+        "max_equity_pct": (brain.get("allocation") or {}).get("max_equity_pct"),
+        "scorecard_accuracy_pct": sc.get("accuracy_pct"),
+    }
+
+    if persist:
+        journal = [x for x in load_daily_learning_journal(limit=30) if x.get("date_ymd") != today_ymd]
+        journal.insert(0, entry)
+        journal = journal[:30]
+        try:
+            from db_store import macro_db
+            macro_db.save_source_snapshot("macro_brain_learning_log_v1", journal, latest_date=today_ymd)
+        except Exception:
+            pass
+
+    return {"learned": True, "entry": entry, "training_report": trained}
+
+
 def compute_v3_intelligence(
     payload: dict[str, Any],
     regime: dict[str, Any],
     persist_training: bool = True,
 ) -> dict[str, Any]:
     """Assemble all 3 live v3.0 blocks (Trained Backtest, Sector Bridge, Black-Swan Scanner)."""
+    tr = train_brain_on_history(payload, persist=persist_training)
+    tr["auto_learn_schedule"] = "18:00 T2–T6 (sau giờ đóng cửa HOSE)"
+    tr["learning_journal"] = load_daily_learning_journal(limit=5)
     return {
-        "training_report": train_brain_on_history(payload, persist=persist_training),
+        "training_report": tr,
         "sector_bridge": build_brain_sector_execution_bridge(regime),
         "black_swan_radar": scan_black_swan_and_news_narrative(payload),
     }

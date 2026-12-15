@@ -311,20 +311,51 @@ def run_macro_shock_job(force: bool = False) -> dict[str, Any]:
     return {"sent": True, "shocks_count": len(fresh), "telegram": res}
 
 
+def run_daily_brain_learning_job(force: bool = False) -> dict[str, Any]:
+    """18:00 T2-T6: Tự động cập nhật dữ liệu cuối ngày & chạy Vòng lặp Tự Học cho CIO BRAIN v3.0."""
+    today = _now_vn().strftime("%Y-%m-%d")
+    if not force and _has_sent_today("brain_daily_learn", today):
+        return {"skipped": True, "reason": "already_learned_today"}
+
+    import macro_fetcher
+    from macro_brain_v3_trainer import run_daily_self_learning_cycle
+
+    dash = macro_fetcher.build_dashboard(force=False, mode="smart")
+    res = run_daily_self_learning_cycle(dash, persist=True)
+    _mark_sent_today("brain_daily_learn", today)
+    _LAST_RUN_INFO["last_brain_learn_date"] = today
+    logger.info(
+        "CIO Brain v3.0 daily auto-learn completed (%s): %s sessions, acc=%s%%",
+        today,
+        (res.get("entry") or {}).get("sessions_trained"),
+        (res.get("entry") or {}).get("overall_accuracy_pct"),
+    )
+    return res
+
+
 def _daemon_loop() -> None:
     last_vn30_ts = 0.0
     last_macro_ts = 0.0
     _LAST_RUN_INFO["daemon_running"] = True
-    logger.info("24/7 Alert Daemon started (Morning 08:30 T2-T6 · VN30 30m · Macro Shock).")
+    logger.info("24/7 Alert Daemon started (Morning 08:30 T2-T6 · VN30 30m · Macro Shock · Brain Learn 18:00).")
 
     while True:
         try:
             now = _now_vn()
             _LAST_RUN_INFO["last_tick_vn"] = now.strftime("%H:%M:%S %d/%m/%Y")
+            is_weekday = now.weekday() < 5  # Mon=0 .. Fri=4
+            hhmm = now.strftime("%H:%M")
+
+            # 0. Autonomous Daily Brain Self-Learning at 18:00..18:20 Mon-Fri (runs even without Telegram!)
+            if is_weekday and "18:00" <= hhmm <= "18:20":
+                try:
+                    run_daily_brain_learning_job(force=False)
+                except Exception as exc:
+                    _LAST_RUN_INFO["last_error"] = f"Brain daily learn: {exc}"
+                    logger.warning("Brain daily learn error: %s", exc)
+
             cfg = get_config(include_secret=True)
             if cfg.get("enabled") and cfg.get("bot_token") and cfg.get("chat_id"):
-                is_weekday = now.weekday() < 5  # Mon=0 .. Fri=4
-                hhmm = now.strftime("%H:%M")
 
                 # 1. Morning Brief at 08:30..08:40 Mon-Fri
                 target_hm = cfg.get("morning_time_vn") or "08:30"

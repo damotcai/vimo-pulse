@@ -459,32 +459,49 @@ def fetch_newf319_rumors(pages: int = 3, force: bool = False) -> list[dict[str, 
     return list(rumors)
 
 
-def _fetch_google_news_rss(query: str, source_group: str, source_label: str, limit: int = 18) -> list[dict[str, Any]]:
-    q_enc = urllib.parse.quote(query)
+def _fetch_google_news_rss(
+    query: str,
+    source_group: str,
+    source_label: str,
+    limit: int = 18,
+    max_age_days: int = 30,
+) -> list[dict[str, Any]]:
+    # Enforce hard freshness window (<= 30 days) so multi-year-old scandals NEVER trigger false alerts!
+    fresh_query = f"{query} when:{max_age_days}d" if "when:" not in query else query
+    q_enc = urllib.parse.quote(fresh_query)
     url = f"https://news.google.com/rss/search?q={q_enc}&hl=vi&gl=VN&ceid=VN:vi"
     out: list[dict[str, Any]] = []
+    now_vn = datetime.now(VN_TZ)
     try:
         resp = _HTTP.get(url, headers=_HEADERS, timeout=4.5)
         if resp.status_code != 200 or not resp.text:
             return []
         root = ET.fromstring(resp.text)
         seen: set[str] = set()
-        for item in root.findall(".//item")[:limit]:
+        for item in root.findall(".//item")[: limit * 2]:
+            if len(out) >= limit:
+                break
             title = (item.findtext("title") or "").strip()
             link = (item.findtext("link") or "").strip()
             pub_raw = (item.findtext("pubDate") or "").strip()
             if not title or title in seen:
                 continue
             seen.add(title)
+            pub_vn = ""
+            age_days: int | None = None
+            if pub_raw:
+                try:
+                    pub_dt = email.utils.parsedate_to_datetime(pub_raw).astimezone(VN_TZ)
+                    age_days = max(0, (now_vn - pub_dt).days)
+                    pub_vn = pub_dt.strftime("%d/%m/%Y")
+                except Exception:
+                    pub_vn = ""
+            # Strict freshness gate: drop any article older than max_age_days (or undated RSS noise)
+            if age_days is None or age_days > max_age_days:
+                continue
             cls = _classify_text(title)
             if not cls["matched"]:
                 continue
-            pub_vn = ""
-            if pub_raw:
-                try:
-                    pub_vn = email.utils.parsedate_to_datetime(pub_raw).astimezone(VN_TZ).strftime("%d/%m/%Y")
-                except Exception:
-                    pub_vn = ""
             tks = _extract_tickers_from_title(title)
             out.append({
                 "id": f"gn_{abs(hash(title)) % 10_000_000}",
@@ -498,7 +515,8 @@ def _fetch_google_news_rss(query: str, source_group: str, source_label: str, lim
                 "category_label": cls["category_label"],
                 "severity": cls["severity"],
                 "keywords": cls["keywords"],
-                "date_vn": pub_vn or _now_vn_str().split(" ")[0],
+                "date_vn": pub_vn,
+                "age_days": age_days,
                 "user_submitted": False,
             })
     except Exception as exc:
@@ -606,13 +624,11 @@ def scan_ticker_fraud_news(ticker: str, force: bool = False) -> dict[str, Any]:
     except Exception:
         pass
 
-    # 3. Targeted Google News RSS (Fraud/Scandal + Social Rumor queries in parallel)
-    q_fraud = f'"{tk}" (gian lận OR lừa đảo OR hàng giả OR kém chất lượng OR phốt OR khởi tố OR thanh tra OR thao túng OR bán chui OR sai phạm)'
-    q_rumor = f'"{tk}" (tin đồn OR f319 OR newf319 OR úp bô OR xả hàng OR đội lái OR cảnh báo OR facebook)'
-    with ThreadPoolExecutor(max_workers=2) as ex:
-        f1 = ex.submit(_fetch_google_news_rss, q_fraud, "PRESS_LEGAL", "Báo chí & Pháp lý", 12)
-        f2 = ex.submit(_fetch_google_news_rss, q_rumor, "SOCIAL_GROUP", "Tin đồn / Mạng XH", 10)
-        for fut in (f1, f2):
+    # 3. Targeted Google News RSS (Fresh Rumors <= 30 days only — never stale multi-year news!)
+    q_rumor = f'"{tk}" (tin đồn OR f319 OR newf319 OR úp bô OR xả hàng OR đội lái OR khởi tố OR thanh tra OR bán chui OR thao túng OR xử phạt)'
+    with ThreadPoolExecutor(max_workers=1) as ex:
+        f1 = ex.submit(_fetch_google_news_rss, q_rumor, "SOCIAL_GROUP", "Tin đồn / Báo chí (≤ 30 ngày)", 12, 30)
+        for fut in (f1,):
             for it in fut.result():
                 if tk.lower() in it["title"].lower() and it["title"] not in seen_titles:
                     hits.append(it)
