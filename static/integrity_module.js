@@ -244,7 +244,7 @@
   }
 
   function render() {
-    const root = document.getElementById("integrity-root-mount");
+    const root = document.getElementById("integrity-shield-mount") || document.getElementById("integrity-root-mount");
     if (!root) return;
 
     root.innerHTML = `
