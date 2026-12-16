@@ -191,8 +191,14 @@
         headers: { "Content-Type": "application/json", ...authHeaders() },
         body: "{}",
       });
-      const data = await resp.json();
-      if (!resp.ok) throw new Error(data.error || `HTTP ${resp.status}`);
+      const rawTxt = await resp.text();
+      let data = {};
+      try {
+        data = JSON.parse(rawTxt);
+      } catch (_je) {
+        throw new Error(`Máy chủ trả về HTTP ${resp.status} (không phải JSON — có thể timeout mạng hoặc proxy).`);
+      }
+      if (!resp.ok || data.ok === false) throw new Error(data.error || `HTTP ${resp.status}`);
       state.msg = `✅ Kết nối Gemini AI (${data.result?.model || ""}) THÀNH CÔNG! Bộ Não đã mở khóa Bán cầu Phải Mở.`;
       state.msgTone = "good";
     } catch (e) {
