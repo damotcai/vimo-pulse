@@ -30,8 +30,8 @@ VN_TZ = timezone(timedelta(hours=7))
 CONFIG_KEY = "gemini_brain_config_v1"
 LATEST_THESIS_KEY = "gemini_brain_latest_v1"
 SECRET_FILE = Path(__file__).resolve().parent / "cache" / "gemini_secret.json"
-ALLOWED_MODELS = ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-pro")
-DEFAULT_MODEL = "gemini-2.5-flash"
+ALLOWED_MODELS = ("gemini-3.8-flash", "gemini-2.5-flash", "gemini-2.5-pro")
+DEFAULT_MODEL = "gemini-3.8-flash"
 CACHE_TTL_SEC = 6 * 3600  # 6 hours
 
 # Dedicated fast session WITHOUT retry-backoff on 429/503 (prevents Nginx 504 timeouts!)
@@ -160,7 +160,7 @@ def _call_gemini_rest(
     is_ping: bool = False,
 ) -> tuple[str, str]:
     """Call Gemini REST API with thinking-budget safety & automatic model fallback."""
-    candidates = [model] + [m for m in ("gemini-2.5-flash", "gemini-2.0-flash") if m != model]
+    candidates = [model] + [m for m in ("gemini-3.8-flash", "gemini-2.5-flash") if m != model]
     last_err = "Không thể kết nối Gemini API."
 
     for m_name in candidates:
