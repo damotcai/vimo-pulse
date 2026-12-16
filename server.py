@@ -32,7 +32,9 @@ from bctc_macro_engine import (
     scrape_universe,
 )
 from db_store import macro_db
+import feedback_engine
 import gemini_brain_engine
+import vn_multibank_fx_engine
 from macro_brain_engine import compute_macro_brain
 from macro_fetcher import build_dashboard, fetch_calendar_fast, fetch_watchlist_stocks, get_cached_dashboard
 from trading_pro_engine import analyze_trading_ticker, scan_trading_universe
@@ -492,6 +494,24 @@ class MacroHandler(BaseHTTPRequestHandler):
                 self._send_json(brain)
             except Exception as exc:
                 self._send_internal_error("GET /api/macro-brain", exc)
+            return
+
+        if path == "/api/vn/bank-fx":
+            if not self._check_rate_limit("vn_bank_fx", limit=30, window_seconds=60.0):
+                return
+            try:
+                force = qs.get("force", ["0"])[0] in ("1", "true", "yes")
+                self._send_json(vn_multibank_fx_engine.get_multibank_usd_rates(force=force))
+            except Exception as exc:
+                self._send_internal_error("GET /api/vn/bank-fx", exc)
+            return
+
+        if path == "/api/feedback":
+            try:
+                items = feedback_engine.get_feedback_list(limit=100)
+                self._send_json({"items": items, "total": len(items), "categories": list(feedback_engine.VALID_CATEGORIES)})
+            except Exception as exc:
+                self._send_internal_error("GET /api/feedback", exc)
             return
 
         if path == "/api/macro-brain/ai-latest":
@@ -1007,9 +1027,28 @@ class MacroHandler(BaseHTTPRequestHandler):
                 if not dash.get("macro_brain"):
                     dash["macro_brain"] = compute_macro_brain(dash, persist_history=False)
                 q = str(body.get("question") or "").strip()
+                tk = str(body.get("ticker") or "").strip().upper()
                 force = bool(body.get("force", True))
-                res = gemini_brain_engine.run_open_world_reasoning(dash, custom_question=q, force=force)
+                res = gemini_brain_engine.run_open_world_reasoning(dash, custom_question=q, ticker=tk, force=force)
                 self._send_json(res)
+                return
+
+            if path == "/api/feedback":
+                if not self._check_rate_limit("feedback_post", limit=8, window_seconds=300.0):
+                    return
+                res = feedback_engine.add_feedback(
+                    author=str(body.get("author") or ""),
+                    content=str(body.get("content") or ""),
+                    category=str(body.get("category") or "Góp ý tính năng"),
+                )
+                self._send_json({"status": "ok", **res})
+                return
+
+            if path == "/api/feedback/delete":
+                if not self._require_admin():
+                    return
+                res = feedback_engine.delete_feedback(str(body.get("id") or ""))
+                self._send_json({"status": "ok", **res})
                 return
 
             if path == "/api/alerts/config":
