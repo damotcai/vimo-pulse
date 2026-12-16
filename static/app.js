@@ -32,7 +32,7 @@
     trading: "Trading Ngắn hạn · Nến EMA 34/89/200",
     wyckoff: "Wyckoff VSA × Vĩ mô",
     bctc: "BCTC × Vĩ mô Pro",
-    crypto: "🪙 Tiền ảo & Sàn Crypto (BTC · ETH · 7 Coin Sàn)",
+    feedback: "💬 Góp ý & Bình luận Cộng đồng",
     fx: "🇻🇳 Vĩ mô Việt Nam (Lãi suất · Tỷ giá · Vàng · BĐS)",
     rates: "🇺🇸 Vĩ mô Mỹ & Fed (FedWatch · Lợi suất · Lạm phát · PMI)",
     macro: "🇺🇸 Vĩ mô Mỹ & Fed (FedWatch · Lợi suất · Lạm phát · PMI)",
@@ -3143,6 +3143,7 @@
       renderLabor();
     }
     if (isAll || tab === "fx") {
+      window.VnFxGoldExtras?.init(state.data);
       window.VnRatesSectorModule?.render(state.data);
       renderVnInterbank();
       renderVnFxTiers();
@@ -3157,8 +3158,8 @@
     if (isAll || tab === "integrity") {
       window.IntegrityModule?.init();
     }
-    if (isAll || tab === "crypto") {
-      window.CryptoModule?.init();
+    if (isAll || tab === "feedback") {
+      window.FeedbackModule?.init();
     }
     if (isAll || tab === "fusion") {
       window.SectorFlowModule?.init();
@@ -3187,7 +3188,6 @@
     window.__vimoLatestDash = data;
     updateGreeting();
     renderTicker(data);
-    window.CryptoModule?.reinjectTicker();
     syncSidebarScore(data);
     window.VimoAdmin?.render30sStrip(data);
     renderVisibleWorkspace();

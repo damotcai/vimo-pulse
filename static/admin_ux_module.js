@@ -573,7 +573,8 @@
     { icon: "⚡", title: "Trading Ngắn hạn Pro (Nến EMA 34/89/200 · Radar Cực Xấu)", sub: "Đánh sóng ngắn hạn · 5 phương pháp kỹ thuật", tab: "trading", selector: null, kw: "trading ngan han nen ema 34 89 200 rsi macd bollinger cuc xau" },
     { icon: "📉", title: "Wyckoff VSA × Vĩ mô", sub: "Phân tích dòng tiền tạo lập · Spring · Ice · Creek", tab: "wyckoff", selector: null, kw: "wyckoff vsa tich luy phan phoi spring ice creek" },
     { icon: "📄", title: "BCTC × Vĩ mô Pro (Định giá 3 PP · Beneish M-Score)", sub: "Soi báo cáo tài chính · Định giá cổ phiếu", tab: "bctc", selector: null, kw: "bctc bao cao tai chinh dinh gia pe pb dcf beneish" },
-    { icon: "🪙", title: "Tiền ảo & 7 Coin Sàn Crypto (BTC · ETH · BNB · OKB · BGB)", sub: "Giá 24/7 · Fear & Greed · BTC Dominance · USDT/VND P2P", tab: "crypto", selector: "#sec-crypto-overview", kw: "crypto tien ao bitcoin btc eth ethereum sol xrp bnb binance okb okx bgb bitget cro kcs gt mx usdt fear greed coin san" },
+    { icon: "💬", title: "Góp ý & Bình luận Cộng đồng (Quyền Admin: Xóa)", sub: "Đóng góp ý tưởng nâng cấp website & thảo luận vĩ mô", tab: "feedback", selector: null, kw: "gop y binh luan comment phan hoi cong dong bao loi" },
+    { icon: "🏦", title: "Tỷ giá USD/VND 10 Ngân hàng & Vàng Nhẫn SJC 99,99%", sub: "So sánh VCB · BIDV · CTG · TCB · ACB · TPB & Vàng nhẫn SJC", tab: "fx", selector: "#vn-multibank-fx-mount", kw: "ty gia ti gia usd ngan hang bank bidv vietinbank techcombank acb tpbank vang nhan sjc 9999" },
   ];
 
   function jumpToSearchResult(item) {
@@ -656,7 +657,7 @@
       trading: "Trading",
       wyckoff: "Wyckoff",
       bctc: "BCTC",
-      crypto: "Crypto",
+      feedback: "Góp ý",
     };
 
     function renderDropdown() {

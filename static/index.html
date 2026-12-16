@@ -23,13 +23,14 @@
   <script src="/static/event_guard_module.js?v=34" defer></script>
   <script src="/static/vn_rates_sector_module.js?v=34" defer></script>
   <script src="/static/trading_module.js?v=34" defer></script>
-  <script src="/static/integrity_module.js?v=39" defer></script>
-  <script src="/static/admin_ux_module.js?v=40" defer></script>
-  <script src="/static/crypto_module.js?v=34" defer></script>
+  <script src="/static/integrity_module.js?v=41" defer></script>
+  <script src="/static/admin_ux_module.js?v=41" defer></script>
+  <script src="/static/feedback_module.js?v=41" defer></script>
+  <script src="/static/vn_fx_gold_extras.js?v=42" defer></script>
   <script src="/static/sector_flow_module.js?v=34" defer></script>
-  <script src="/static/macro_brain_module.js?v=40" defer></script>
+  <script src="/static/macro_brain_module.js?v=41" defer></script>
   <script src="/static/mindmap_module.js?v=34" defer></script>
-  <script src="/static/app.js?v=38" defer></script>
+  <script src="/static/app.js?v=41" defer></script>
 </head>
 <body>
   <div class="app-shell" id="app-shell">
@@ -92,15 +93,6 @@
           <span class="ws-label">Hội tụ 3-in-1 &amp; Dòng tiền</span>
         </button>
 
-        <button class="ws-tab" data-tab="integrity" data-tooltip="Soi Tin Đồn Thị Trường · NewF319 / Facebook (≤ 30 ngày)" role="tab" aria-selected="false">
-          <span class="ws-ico" aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-            </svg>
-          </span>
-          <span class="ws-label">Soi Tin Đồn</span>
-        </button>
-
         <div class="nav-group-label" style="margin-top:10px">CỔ PHIẾU &amp; GIAO DỊCH</div>
 
         <button class="ws-tab" data-tab="trading" data-tooltip="Trading Ngắn hạn · Nến EMA 34/89/200" role="tab" aria-selected="false">
@@ -130,13 +122,13 @@
           <span class="ws-label">BCTC × Vĩ mô Pro</span>
         </button>
 
-        <button class="ws-tab" data-tab="crypto" data-tooltip="Tiền ảo & Sàn Crypto: BTC · ETH · 7 Coin Sàn · Fear & Greed" role="tab" aria-selected="false">
+        <button class="ws-tab" data-tab="integrity" data-tooltip="Soi Tin Đồn Thị Trường · NewF319 / Facebook (≤ 30 ngày)" role="tab" aria-selected="false">
           <span class="ws-ico" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="9"/><path d="M9.5 8h4a2 2 0 0 1 0 4h-4zm0 4h4.5a2 2 0 0 1 0 4H9.5z"/><path d="M11 6v2m0 8v2m2-12v2m0 8v2"/>
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
             </svg>
           </span>
-          <span class="ws-label">Tiền ảo &amp; Sàn Crypto</span>
+          <span class="ws-label">Soi Tin Đồn</span>
         </button>
 
         <div class="nav-group-label" style="margin-top:10px">VĨ MÔ GỐC (VN · MỸ)</div>
@@ -169,7 +161,16 @@
         </button>
 
         <div class="nav-divider"></div>
-        <div class="nav-group-label">CHẾ ĐỘ XEM</div>
+        <div class="nav-group-label">CỘNG ĐỒNG &amp; HỆ THỐNG</div>
+
+        <button class="ws-tab" data-tab="feedback" data-tooltip="Góp ý & Bình luận Cộng đồng (Quyền Admin: Xóa)" role="tab" aria-selected="false">
+          <span class="ws-ico" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4c0-1.1.9-2 2-2h8a2 2 0 0 1 2 2v5Z"/><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"/>
+            </svg>
+          </span>
+          <span class="ws-label">Góp ý &amp; Bình luận</span>
+        </button>
 
         <button class="ws-tab" data-tab="all" data-tooltip="Xem Toàn cảnh" role="tab" aria-selected="false">
           <span class="ws-ico" aria-hidden="true">
@@ -1080,7 +1081,12 @@
           </section>
 
           <!-- VIETNAM GOLD (SJC & RING 9999) VS WORLD GOLD CONVERTED SPREAD -->
+          <section class="section" style="padding-top:0;padding-bottom:0">
+            <div id="vn-multibank-fx-mount"></div>
+          </section>
+
           <section class="section" id="sec-gold-vn">
+            <div id="vn-gold-ring-mount" style="margin-bottom:14px"></div>
             <div class="section-head">
               <div>
                 <h2 class="section-title">Giá Vàng SJC / Nhẫn 9999 vs Vàng Thế giới Quy đổi</h2>
@@ -2045,10 +2051,12 @@
         </div>
 
         <!-- =====================================================================
-             WORKSPACE: TIỀN ẢO & SÀN CRYPTO (BTC · ETH · 7 COIN SÀN · FEAR & GREED)
+             WORKSPACE: GÓP Ý & BÌNH LUẬN CỘNG ĐỒNG (QUYỀN ADMIN: XÓA)
              ===================================================================== -->
-        <div class="ws-pane" data-pane="crypto" id="pane-crypto">
-          <div id="crypto-market-mount"></div>
+        <div class="ws-pane" data-pane="feedback" id="pane-feedback">
+          <section class="section">
+            <div id="feedback-root-mount"></div>
+          </section>
         </div>
       </main>
 
