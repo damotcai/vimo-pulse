@@ -333,9 +333,9 @@
             <label style="font-size:12px;color:var(--text-muted)">
               Model suy luận
               <select id="adm-gem-model" style="width:100%;margin-top:4px;height:36px;padding:0 8px;border-radius:8px;border:1px solid var(--border);background:var(--bg-card);color:var(--text);font-size:12.5px">
-                <option value="gemini-2.5-flash" ${gem.model === "gemini-2.5-flash" || !gem.model ? "selected" : ""}>gemini-2.5-flash (Nhanh · Khuyên dùng)</option>
-                <option value="gemini-2.5-pro" ${gem.model === "gemini-2.5-pro" ? "selected" : ""}>gemini-2.5-pro (Suy luận sâu nhất)</option>
-                <option value="gemini-2.0-flash" ${gem.model === "gemini-2.0-flash" ? "selected" : ""}>gemini-2.0-flash (Nhẹ · Tiết kiệm)</option>
+                <option value="gemini-3.8-flash" ${gem.model === "gemini-3.8-flash" || !gem.model ? "selected" : ""}>gemini-3.8-flash (Mới nhất · Khuyên dùng)</option>
+                <option value="gemini-2.5-flash" ${gem.model === "gemini-2.5-flash" ? "selected" : ""}>gemini-2.5-flash (Ổn định · Dự phòng)</option>
+                <option value="gemini-2.5-pro" ${gem.model === "gemini-2.5-pro" ? "selected" : ""}>gemini-2.5-pro (Suy luận sâu)</option>
               </select>
             </label>
           </div>
@@ -392,7 +392,7 @@
       saveGeminiConfig({
         action: "save",
         api_key: el.querySelector("#adm-gem-key")?.value || "",
-        model: el.querySelector("#adm-gem-model")?.value || "gemini-2.5-flash",
+        model: el.querySelector("#adm-gem-model")?.value || "gemini-3.8-flash",
         enabled: Boolean(el.querySelector("#adm-gem-en")?.checked),
       });
     });
