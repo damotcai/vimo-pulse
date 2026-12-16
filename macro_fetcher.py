@@ -1556,6 +1556,28 @@ def fetch_vn_gold_prices(vcb_sell_usd: float | None = None) -> dict[str, Any]:
             "spread_buy_sell_m": round(last_h["sell_m"] - last_h["buy_m"], 2),
         }
 
+    # Backup live source for Vàng nhẫn SJC 99,99% when sjc.com.vn times out/blocks VPS IP
+    if sjc_ring is None:
+        try:
+            r_tg = requests.get("https://tygiausd.org/giavang", headers=HEADERS, timeout=6)
+            if r_tg.status_code == 200 and r_tg.text:
+                for row in re.findall(r"<tr[^>]*>(.*?)</tr>", r_tg.text, re.S):
+                    if re.search(r"Vàng nhẫn\s*1c", row, re.I):
+                        nums = re.findall(r"(1[0-9]{2},\d{3}|[7-9]\d,\d{3})", row)
+                        if len(nums) >= 2:
+                            b_m = round(float(nums[0].replace(",", "")) / 1000.0, 2)
+                            s_m = round(float(nums[1].replace(",", "")) / 1000.0, 2)
+                            if 50.0 <= b_m <= s_m <= 250.0:
+                                sjc_ring = {
+                                    "name": "Vàng nhẫn SJC 99,99%",
+                                    "buy_m": b_m,
+                                    "sell_m": s_m,
+                                    "spread_buy_sell_m": round(s_m - b_m, 2),
+                                }
+                                break
+        except Exception:
+            pass
+
     if not sjc_bar and not world_usd:
         return {"available": False}
 
