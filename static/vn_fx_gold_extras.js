@@ -44,12 +44,8 @@
       state.goldVn = dashData.gold_vn;
     }
     const fxMount = document.getElementById("vn-multibank-fx-mount");
-    const goldMount = document.getElementById("vn-gold-ring-mount");
-    if (!fxMount && !goldMount) return;
+    if (!fxMount) return;
 
-    const g = state.goldVn || {};
-    const bar = g.sjc_bar || null;
-    const ring = g.sjc_ring || null;
     const bd = state.bankData || {};
     const banks = bd.banks || [];
     const sum = bd.summary || {};
@@ -58,46 +54,6 @@
       state.selectedBank === "ALL"
         ? banks
         : banks.filter((b) => b.code === state.selectedBank);
-
-    const goldRingHtml = `
-      <div class="panel" style="padding:16px 18px;margin-bottom:14px;border-top:2px solid #f59e0b">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
-          <div>
-            <span class="eyebrow" style="color:#fbbf24">VÀNG SJC CHÍNH HÃNG · SO SÁNH VÀNG MIẾNG &amp; VÀNG NHẪN 99,99%</span>
-            <h3 class="panel-title" style="margin:3px 0 0;font-size:16px">💍 Giá Vàng Nhẫn SJC 99,99% &amp; Vàng Miếng SJC 1L</h3>
-          </div>
-          <span class="mono" style="font-size:11.5px;color:var(--text-3)">${esc(g.sjc_updated || "Cập nhật trực tiếp SJC")}</span>
-        </div>
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px">
-          <div style="padding:12px 14px;border-radius:10px;border:1px solid rgba(245,158,11,.35);background:rgba(245,158,11,.08)">
-            <div style="font-size:11.5px;font-weight:700;color:#fbbf24">💍 VÀNG NHẪN SJC 99,99% (1 CHỈ – 5 CHỈ)</div>
-            <div class="mono" style="font-size:19px;font-weight:900;margin-top:4px;color:var(--text-1)">
-              ${ring ? `${esc(ring.buy_m)} – ${esc(ring.sell_m)} tr/lượng` : "Đang cập nhật..."}
-            </div>
-            <div style="font-size:11.5px;color:var(--text-3);margin-top:3px">
-              ${ring ? `Mua vào: <b>${esc(ring.buy_m)} tr</b> · Bán ra: <b>${esc(ring.sell_m)} tr</b> · Chênh mua–bán: <b>${esc(ring.spread_buy_sell_m)} tr</b>` : ""}
-            </div>
-          </div>
-          <div style="padding:12px 14px;border-radius:10px;border:1px solid var(--border);background:rgba(148,163,184,.05)">
-            <div style="font-size:11.5px;font-weight:700;color:var(--text-2)">🪙 VÀNG MIẾNG SJC 1L (TP.HCM)</div>
-            <div class="mono" style="font-size:19px;font-weight:900;margin-top:4px;color:var(--text-1)">
-              ${bar ? `${esc(bar.buy_m)} – ${esc(bar.sell_m)} tr/lượng` : "Đang cập nhật..."}
-            </div>
-            <div style="font-size:11.5px;color:var(--text-3);margin-top:3px">
-              ${bar ? `Mua vào: <b>${esc(bar.buy_m)} tr</b> · Bán ra: <b>${esc(bar.sell_m)} tr</b> · Chênh mua–bán: <b>${esc(bar.spread_buy_sell_m)} tr</b>` : ""}
-            </div>
-          </div>
-          ${ring && bar ? `
-          <div style="padding:12px 14px;border-radius:10px;border:1px solid var(--border);background:rgba(56,189,248,.06)">
-            <div style="font-size:11.5px;font-weight:700;color:#38bdf8">⚖️ CHÊNH LỆCH MIẾNG vs NHẪN SJC</div>
-            <div class="mono" style="font-size:19px;font-weight:900;margin-top:4px;color:var(--text-1)">
-              ${(bar.sell_m - ring.sell_m >= 0 ? "+" : "") + (bar.sell_m - ring.sell_m).toFixed(2)} tr/lượng
-            </div>
-            <div style="font-size:11.5px;color:var(--text-3);margin-top:3px">Vàng nhẫn 99,99% bám sát giá thế giới &amp; thanh khoản linh hoạt.</div>
-          </div>` : ""}
-        </div>
-      </div>
-    `;
 
     const bankOptions = [
       `<option value="ALL" ${state.selectedBank === "ALL" ? "selected" : ""}>Tất cả ${banks.length} ngân hàng (So sánh)</option>`,
@@ -161,8 +117,7 @@
       </div>
     `;
 
-    if (goldMount) goldMount.innerHTML = goldRingHtml;
-    if (fxMount) fxMount.innerHTML = bankHtml;
+    fxMount.innerHTML = bankHtml;
 
     document.getElementById("sel-vn-bank-fx")?.addEventListener("change", (e) => {
       state.selectedBank = e.target.value || "ALL";
