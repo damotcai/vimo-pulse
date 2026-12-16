@@ -64,9 +64,56 @@ class TestGeminiBrainSecurityAndLogic(unittest.TestCase):
                 latest = json.loads(r2.read().decode("utf-8"))
                 self.assertIn("configured", latest)
                 self.assertNotIn("api_key", latest)
+
+            # 5. Feedback: Public POST succeeds, Unauthenticated DELETE returns 401!
+            req_fb = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/feedback",
+                data=json.dumps({"author": "Tester", "category": "Góp ý tính năng", "content": "<b>Test</b> feedback comment"}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req_fb, timeout=5) as r_fb:
+                fb_res = json.loads(r_fb.read().decode("utf-8"))
+                self.assertEqual(fb_res["status"], "ok")
+                self.assertNotIn("<b>", fb_res["item"]["content"])
+                cid = fb_res["item"]["id"]
+
+            req_del = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/feedback/delete",
+                data=json.dumps({"id": cid}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with self.assertRaises(urllib.error.HTTPError) as ctx_del:
+                urllib.request.urlopen(req_del, timeout=5)
+            self.assertEqual(ctx_del.exception.code, 401)
+
+            # Clean up test feedback entry cleanly
+            import feedback_engine
+            feedback_engine.delete_feedback(cid)
         finally:
             httpd.shutdown()
             httpd.server_close()
+
+    def test_named_stock_prompt_and_multibank_fx_parser(self):
+        prompt, max_eq, tk = gbe._build_cio_prompt({"macro_brain": {"allocation": {"max_equity_pct": 15}}}, custom_question="FPT mua được không?", ticker="")
+        self.assertEqual(tk, "FPT")
+        self.assertEqual(max_eq, 15)
+        self.assertIn("FPT", prompt)
+
+        import vn_multibank_fx_engine as mb
+        self.assertEqual(mb._parse_vnd("26,260"), 26260.0)
+        self.assertIsNone(mb._parse_vnd("999"))
+        clean, dropped = mb._filter_stale_outliers(
+            [
+                {"code": "VCB", "name": "Vietcombank", "sell": 26260.0},
+                {"code": "BIDV", "name": "BIDV", "sell": 26410.0},
+                {"code": "TPB", "name": "TPBank", "sell": 25080.0},
+            ],
+            anchor_sell=26260.0,
+        )
+        self.assertEqual([b["code"] for b in clean], ["VCB", "BIDV"])
+        self.assertEqual(len(dropped), 1)
 
 
 if __name__ == "__main__":
