@@ -1014,8 +1014,12 @@ class MacroHandler(BaseHTTPRequestHandler):
                     return
                 if not self._check_rate_limit("admin_gemini_test", limit=6, window_seconds=60.0):
                     return
-                res = gemini_brain_engine.test_gemini_connection()
-                self._send_json({"status": "ok", "result": res, "gemini": gemini_brain_engine.get_config(include_secret=False)})
+                try:
+                    res = gemini_brain_engine.test_gemini_connection()
+                    self._send_json({"ok": True, "status": "ok", "result": res, "gemini": gemini_brain_engine.get_config(include_secret=False)})
+                except (ValueError, RuntimeError) as exc:
+                    # Return HTTP 400 JSON (NEVER 502, which Cloudflare/Nginx replaces with HTML 502 page!)
+                    self._send_json({"ok": False, "error": str(exc)}, status=400)
                 return
 
             if path == "/api/macro-brain/ai-think":
@@ -1029,8 +1033,11 @@ class MacroHandler(BaseHTTPRequestHandler):
                 q = str(body.get("question") or "").strip()
                 tk = str(body.get("ticker") or "").strip().upper()
                 force = bool(body.get("force", True))
-                res = gemini_brain_engine.run_open_world_reasoning(dash, custom_question=q, ticker=tk, force=force)
-                self._send_json(res)
+                try:
+                    res = gemini_brain_engine.run_open_world_reasoning(dash, custom_question=q, ticker=tk, force=force)
+                    self._send_json(res)
+                except (ValueError, RuntimeError) as exc:
+                    self._send_json({"available": False, "error": str(exc)}, status=400)
                 return
 
             if path == "/api/feedback":

@@ -20,8 +20,9 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+import requests
 import db_store
-from security_utils import build_pooled_session, get_logger, validate_ticker
+from security_utils import get_logger, validate_ticker
 
 logger = get_logger("gemini_brain")
 
@@ -33,7 +34,8 @@ ALLOWED_MODELS = ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-pro")
 DEFAULT_MODEL = "gemini-2.5-flash"
 CACHE_TTL_SEC = 6 * 3600  # 6 hours
 
-_HTTP = build_pooled_session(pool_connections=4, pool_maxsize=6)
+# Dedicated fast session WITHOUT retry-backoff on 429/503 (prevents Nginx 504 timeouts!)
+_HTTP = requests.Session()
 
 
 def _now_vn_str() -> str:
@@ -233,7 +235,7 @@ def test_gemini_connection() -> dict[str, Any]:
         cfg["api_key"],
         cfg["model"],
         'Trả về JSON duy nhất: {"ok": true, "message": "Kết nối Gemini CIO Brain thành công!"}',
-        timeout_sec=15.0,
+        timeout_sec=10.0,
         is_ping=True,
     )
     return {"ok": True, "model": used_model, "raw_ok": "ok" in raw.lower(), "checked_at_vn": _now_vn_str()}
