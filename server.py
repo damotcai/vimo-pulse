@@ -737,6 +737,23 @@ class MacroHandler(BaseHTTPRequestHandler):
                 self._send_internal_error("GET /api/wyckoff/vn30", exc)
             return
 
+        if path.startswith("/api/stock/dossier/"):
+            if not self._check_rate_limit("stock_dossier", limit=30, window_seconds=60.0):
+                return
+            raw_symbol = path.split("/api/stock/dossier/", 1)[1].strip("/")
+            try:
+                symbol = validate_ticker(raw_symbol)
+                dash = _latest_payload or get_cached_dashboard() or {}
+                ctx = _get_live_macro_context("live")
+                import cio_dossier_engine
+                res = cio_dossier_engine.build_cio_dossier(symbol, dashboard=dash, macro_ctx=ctx)
+                self._send_json(res)
+            except ValueError as exc:
+                self._send_json({"error": str(exc)}, status=400)
+            except Exception as exc:
+                self._send_internal_error("GET /api/stock/dossier", exc)
+            return
+
         if path.startswith("/api/wyckoff/analyze/"):
             raw_symbol = path.split("/api/wyckoff/analyze/", 1)[1].strip("/")
             try:
