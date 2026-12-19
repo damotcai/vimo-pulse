@@ -756,7 +756,12 @@ class MacroHandler(BaseHTTPRequestHandler):
                 force = qs.get("force", ["0"])[0] in ("1", "true", "yes")
                 dash = _latest_payload or get_cached_dashboard() or {}
                 m_score = (dash.get("strategy") or {}).get("total_score")
-                res = scan_trading_universe(macro_score=float(m_score) if m_score is not None else None, force=force)
+                b_cap = ((dash.get("macro_brain") or {}).get("allocation") or {}).get("max_equity_pct")
+                res = scan_trading_universe(
+                    macro_score=float(m_score) if m_score is not None else None,
+                    brain_max_equity=float(b_cap) if b_cap is not None else None,
+                    force=force,
+                )
                 self._send_json(res)
             except Exception as exc:
                 self._send_internal_error("GET /api/trading/scan", exc)
@@ -768,7 +773,12 @@ class MacroHandler(BaseHTTPRequestHandler):
                 symbol = validate_ticker(raw_symbol)
                 dash = _latest_payload or get_cached_dashboard() or {}
                 m_score = (dash.get("strategy") or {}).get("total_score")
-                res = analyze_trading_ticker(symbol, macro_score=float(m_score) if m_score is not None else None)
+                b_cap = ((dash.get("macro_brain") or {}).get("allocation") or {}).get("max_equity_pct")
+                res = analyze_trading_ticker(
+                    symbol,
+                    macro_score=float(m_score) if m_score is not None else None,
+                    brain_max_equity=float(b_cap) if b_cap is not None else None,
+                )
                 self._send_json(res, status=200 if res.get("available") else 404)
             except ValueError as exc:
                 self._send_json({"error": str(exc)}, status=400)

@@ -120,19 +120,26 @@ def _classify_triple_convergence(
     wy_score: float,
     macro_score: float,
     latest_ev_kind: str,
+    brain_max_equity: float | None = None,
 ) -> dict[str, str]:
-    """Phân loại cổ phiếu theo Hội tụ 3 Trụ cột: Vĩ mô × BCTC × Wyckoff VSA (có Khóa Bão Vĩ mô Top-Down)."""
-    # HARD TOP-DOWN MACRO STORM VETO: Vĩ mô cực xấu (< 35đ · Fed thắt chặt / Risk-Off nặng)
+    """Phân loại cổ phiếu theo Hội tụ 3 Trụ cột: Vĩ mô × BCTC × Wyckoff VSA (có Khóa Bão Vĩ mô & Trần CP Bộ Não)."""
+    # HARD TOP-DOWN MACRO STORM VETO: Vĩ mô < 35đ HOẶC Bộ Não khóa trần CP <= 20% (Quá nhiệt / Đình lạm / Sốc)
     # → TUYỆT ĐỐI KHÔNG khuyến nghị MUA MẠNH hay GOM DẦN — ưu tiên giữ tiền mặt & quan sát!
-    if macro_score < 35.0:
+    brain_defensive = brain_max_equity is not None and brain_max_equity <= 20.0
+    if macro_score < 35.0 or brain_defensive:
+        veto_reason = (
+            f"Bộ Não Vĩ mô đang khóa phòng thủ sâu (Trần CP ≤ {int(brain_max_equity)}%)"
+            if brain_defensive and macro_score >= 35.0
+            else f"Vĩ mô đang Báo Xấu ({macro_score:.0f}/100, Fed thắt chặt)"
+        )
         if (bctc_score >= 54.0 or upside_pct >= 8.0) and wy_stage in ("ACCUMULATION", "MARKUP"):
             return {
                 "tier_code": "VALUE_TRAP",
                 "tier_label": "🛡️ Chờ Bão Vĩ mô (Giữ tiền)",
                 "tier_tone": "amber",
                 "action": (
-                    f"KHÔNG MUA / KHÔNG GOM DẦN LÚC NÀY — Doanh nghiệp tốt nhưng Vĩ mô đang Báo Xấu ({macro_score:.0f}/100, Fed thắt chặt), "
-                    "rủi ro biến động toàn cầu cực mạnh. Chỉ đưa vào danh sách theo dõi, chờ Vĩ mô hồi phục ≥40đ & VN-Index tạo đáy cân bằng!"
+                    f"KHÔNG MUA MẠNH / KHÔNG GOM DẦN — Doanh nghiệp tốt nhưng {veto_reason}. "
+                    "Chỉ đưa vào danh sách theo dõi, chờ Bộ Não nâng trần cổ phiếu & VN-Index cân bằng!"
                 ),
             }
         if bctc_score >= 60.0 or upside_pct >= 12.0:
@@ -141,7 +148,7 @@ def _classify_triple_convergence(
                 "tier_label": "⚠️ Bẫy Giá trị · Bão Vĩ mô",
                 "tier_tone": "amber",
                 "action": (
-                    f"CẤM BẮT DAO RƠI — Vĩ mô cực xấu ({macro_score:.0f}/100) cộng với Wyckoff đang yếu. Đứng ngoài bảo toàn vốn!"
+                    f"CẤM BẮT DAO RƠI — {veto_reason} cộng với Wyckoff đang yếu. Đứng ngoài bảo toàn vốn!"
                 ),
             }
         return {
@@ -274,6 +281,7 @@ def _fuse_single_ticker(
         wy_score=w_score,
         macro_score=m_global,
         latest_ev_kind=le["kind"] if le else "neutral",
+        brain_max_equity=macro_ctx.get("equity_budget_pct"),
     )
 
     # Corporate Integrity & Early-Leak Veto Shield

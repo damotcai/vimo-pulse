@@ -613,27 +613,27 @@ def run_paradox_audit(
 
 def compute_regime_allocation(m: dict[str, Any], regime: dict[str, Any]) -> dict[str, Any]:
     """
-    Compute 4-asset allocation summing strictly to 100%, dynamically clamped
-    by Regime + Dual-Horizon Pulse + Event Guard max equity cap.
+    Compute 4-asset Vietnam institutional allocation summing strictly to 100%
+    (VN Equities, Cash/Deposits, Gold, USD/FX Hedge — aligned 100% with Strategy tab),
+    dynamically clamped by Regime + Pulse + Event Guard + ERP + Self-Learning Weights,
+    plus concrete Position Sizing & Stop-Loss discipline.
     """
     code = regime["code"]
     base_map = {
-        "GOLDILOCKS": {"equity": 70, "cash": 12, "gold": 10, "crypto": 8},
-        "EARLY_RECOVERY": {"equity": 62, "cash": 18, "gold": 10, "crypto": 10},
-        "SLOWDOWN": {"equity": 38, "cash": 37, "gold": 20, "crypto": 5},
-        "OVERHEATING": {"equity": 25, "cash": 48, "gold": 22, "crypto": 5},
-        "STAGFLATION": {"equity": 15, "cash": 50, "gold": 32, "crypto": 3},
-        "LIQUIDITY_CRISIS": {"equity": 10, "cash": 60, "gold": 28, "crypto": 2},
+        "GOLDILOCKS": {"equity": 70, "cash": 14, "gold": 10, "usd": 6},
+        "EARLY_RECOVERY": {"equity": 62, "cash": 20, "gold": 10, "usd": 8},
+        "SLOWDOWN": {"equity": 38, "cash": 34, "gold": 18, "usd": 10},
+        "OVERHEATING": {"equity": 25, "cash": 42, "gold": 20, "usd": 13},
+        "STAGFLATION": {"equity": 15, "cash": 45, "gold": 26, "usd": 14},
+        "LIQUIDITY_CRISIS": {"equity": 10, "cash": 52, "gold": 24, "usd": 14},
     }
     alloc = dict(base_map.get(code, base_map["SLOWDOWN"]))
 
-    # Adjust by Short-term Pulse (<45 reduces equity & crypto into cash)
+    # Adjust by Short-term Pulse (<45 reduces equity into cash)
     if m["pulse_score"] < 45:
         cut_eq = min(10, max(0, alloc["equity"] - 10))
-        cut_cr = min(3, max(0, alloc["crypto"] - 2))
         alloc["equity"] -= cut_eq
-        alloc["crypto"] -= cut_cr
-        alloc["cash"] += cut_eq + cut_cr
+        alloc["cash"] += cut_eq
     elif m["pulse_score"] >= 60 and code in ("GOLDILOCKS", "EARLY_RECOVERY"):
         add_eq = min(5, max(0, alloc["cash"] - 5))
         alloc["equity"] += add_eq
@@ -680,14 +680,42 @@ def compute_regime_allocation(m: dict[str, Any], regime: dict[str, Any]) -> dict
     if total != 100:
         alloc["cash"] += 100 - total
 
+    # Regime-Driven Position Sizing & Stop-Loss Discipline (Institutional PM Standard)
+    eq = alloc["equity"]
+    if eq <= 20:
+        sizing = {
+            "max_stocks": "1–2 mã lõi",
+            "max_per_stock_pct": 7,
+            "stop_loss_pct": 5,
+            "margin_allowed": False,
+            "rule_text": "Tối đa 1–2 mã đầu ngành · Mỗi mã ≤ 7% NAV · Cắt lỗ cứng -5% · 0% Margin.",
+        }
+    elif eq <= 45:
+        sizing = {
+            "max_stocks": "3–4 mã dẫn sóng",
+            "max_per_stock_pct": 12,
+            "stop_loss_pct": 6,
+            "margin_allowed": False,
+            "rule_text": "3–4 mã có dòng tiền ngành · Mỗi mã ≤ 12% NAV · Cắt lỗ -6% · Không đuổi xanh.",
+        }
+    else:
+        sizing = {
+            "max_stocks": "4–6 mã tăng trưởng",
+            "max_per_stock_pct": 18,
+            "stop_loss_pct": 7,
+            "margin_allowed": True,
+            "rule_text": "4–6 mã BCTC & Wyckoff mạnh · Mỗi mã ≤ 18% NAV · Cắt lỗ -7% · Gồng lãi theo MA20.",
+        }
+
     return {
-        "max_equity_pct": alloc["equity"],
+        "max_equity_pct": eq,
         "calibrated_applied": calibrated_applied,
+        "position_sizing": sizing,
         "buckets": [
             {"key": "equity", "label": "Cổ phiếu VN (Đầu ngành)", "pct": alloc["equity"], "tone": "accent"},
             {"key": "cash", "label": "Tiền mặt & Tiết kiệm", "pct": alloc["cash"], "tone": "good"},
             {"key": "gold", "label": "Vàng (Phòng thủ)", "pct": alloc["gold"], "tone": "warn"},
-            {"key": "crypto", "label": "Crypto (BTC/ETH)", "pct": alloc["crypto"], "tone": "neutral"},
+            {"key": "usd", "label": "USD / Phòng hộ Tỷ giá", "pct": alloc["usd"], "tone": "neutral"},
         ],
     }
 

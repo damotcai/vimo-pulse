@@ -256,6 +256,7 @@ def analyze_trading_bars(
     ticker: str,
     bars: list[dict[str, Any]],
     macro_score: float | None = None,
+    brain_max_equity: float | None = None,
 ) -> dict[str, Any]:
     """Pure quantitative multi-method short-term trading analysis with EMA 34/89/100/200 & Extreme Danger Radar."""
     if not bars or len(bars) < 40:
@@ -501,10 +502,17 @@ def analyze_trading_bars(
             "title": f"Mẫu hình nến xấu: {candle_pat['label']}",
             "detail": f"Áp lực bán chủ động đè ngược kèm thanh khoản cao ({vol_ratio:.2f}x MA20).",
         })
-    if macro_score is not None and macro_score < 35.0:
+    macro_storm = (macro_score is not None and macro_score < 35.0) or (
+        brain_max_equity is not None and brain_max_equity <= 20.0
+    )
+    if macro_storm:
         danger_flags.append({
             "code": "MACRO_RED_RESONANCE",
-            "title": f"Cộng hưởng Vĩ mô Báo Đỏ ({macro_score:.0f}/100)",
+            "title": (
+                f"Bộ Não Vĩ mô Khóa Phòng thủ (Trần CP ≤ {int(brain_max_equity)}%)"
+                if brain_max_equity is not None and brain_max_equity <= 20.0 and (macro_score is None or macro_score >= 35.0)
+                else f"Cộng hưởng Vĩ mô Báo Đỏ ({macro_score:.0f}/100)"
+            ),
             "detail": "Rủi ro vĩ mô/tỷ giá/lãi suất đang ở vùng nguy hiểm, xác suất gãy sóng ngắn hạn rất cao.",
         })
 
@@ -541,11 +549,11 @@ def analyze_trading_bars(
         action_tone = "rose"
     elif is_extreme:
         action, action_tone = "🛑 CỰC XẤU · CẤM BẮT ĐÁY", "rose"
-    elif macro_score is not None and macro_score < 35.0:
+    elif macro_storm:
         if bear_count >= 3 or score < 40:
             action, action_tone = "🛑 TRÁNH / HẠ TỶ TRỌNG (BÃO VĨ MÔ)", "rose"
         else:
-            action, action_tone = "🛡️ QUAN SÁT · CHỜ BÃO VĨ MÔ QUA (CẤM MUA ĐUỔI)", "amber"
+            action, action_tone = "🛡️ QUAN SÁT · CHỜ VĨ MÔ ĐỔI PHA (CẤM MUA ĐUỔI)", "amber"
     elif bull_count >= 4 and score >= 75:
         action, action_tone = "MUA MẠNH (HỘI TỤ CAO)", "emerald"
     elif bull_count >= 3 and score >= 62:
@@ -631,15 +639,20 @@ def analyze_trading_bars(
     }
 
 
-def analyze_trading_ticker(ticker: str, macro_score: float | None = None) -> dict[str, Any]:
+def analyze_trading_ticker(
+    ticker: str,
+    macro_score: float | None = None,
+    brain_max_equity: float | None = None,
+) -> dict[str, Any]:
     """Fetch live OHLCV bars (460 calendar days for accurate EMA 200) and run 5-method analysis."""
     tk = validate_ticker(ticker)
     bars = fetch_ohlcv_bars(tk, days=460)
-    return analyze_trading_bars(tk, bars, macro_score=macro_score)
+    return analyze_trading_bars(tk, bars, macro_score=macro_score, brain_max_equity=brain_max_equity)
 
 
 def scan_trading_universe(
     macro_score: float | None = None,
+    brain_max_equity: float | None = None,
     force: bool = False,
 ) -> dict[str, Any]:
     """Scan 20 liquid Vietnam stocks in parallel and rank by multi-method confluence & danger flags."""
@@ -652,7 +665,7 @@ def scan_trading_universe(
 
     def _one(tk: str) -> dict[str, Any] | None:
         try:
-            res = analyze_trading_ticker(tk, macro_score=macro_score)
+            res = analyze_trading_ticker(tk, macro_score=macro_score, brain_max_equity=brain_max_equity)
             if not res.get("available"):
                 return None
             return {
