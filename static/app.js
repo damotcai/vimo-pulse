@@ -697,10 +697,21 @@
     const vniPe = data.vn_valuation?.vnindex_pe || {};
     const t = getThemeTokens();
 
-    // 1. Render 4 Clickable Vietnam Index Cards (with live VN-Index P/E on VNINDEX card!)
+    // 1. Render Clickable Vietnam Index Cards (auto-adapts if HNX merged into HSX/HOSE)
     const cardsWrap = $("#vn-idx-cards");
-    const order = ["VNINDEX", "VN30", "HNX", "UPCOM"];
+    const hnxMerged = Boolean(vn.hnx_merged_to_hsx || (indices.HNX && indices.HNX.merged_to_hsx));
+    const order = hnxMerged ? ["VNINDEX", "VN30", "UPCOM"] : ["VNINDEX", "VN30", "HNX", "UPCOM"];
+    if (hnxMerged && state.vnIndex === "HNX") {
+      state.vnIndex = "VNINDEX";
+    }
+    const wyHnxBtn = document.querySelector('[data-wy-sym="HNX"]');
+    if (wyHnxBtn) wyHnxBtn.classList.toggle("hidden", hnxMerged);
+    const chartSubEl = $("#vn-chart-sub");
+    if (chartSubEl && hnxMerged) {
+      chartSubEl.textContent = "Sàn cổ phiếu HNX đã hợp nhất về HSX (HOSE) — nhấp vào thẻ chỉ số để đổi giữa VN-Index, VN30 và UPCoM";
+    }
     if (cardsWrap) {
+      cardsWrap.style.gridTemplateColumns = hnxMerged ? "repeat(auto-fit, minmax(240px, 1fr))" : "";
       cardsWrap.innerHTML = order
         .map((code) => {
           const idx = indices[code];

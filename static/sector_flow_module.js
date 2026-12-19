@@ -114,13 +114,18 @@
         const pillCol =
           s.tone === "good" ? "#34d399" : s.tone === "accent" ? "#38bdf8" : s.tone === "warn" ? "#fbbf24" : "#fb7185";
         const leadersHtml = (s.leaders || [])
-          .map(
-            (m) =>
-              `<button type="button" class="btn-icon" data-sf-tk="${esc(m.ticker)}" style="padding:2px 7px;font-size:11px;margin:2px 3px 2px 0" title="Bấm soi Trading ${esc(m.ticker)} (${esc(fmtPct(m.chg_1d_pct))})">
+          .map((m) => {
+            const isSusp = Boolean(m.suspended_transfer);
+            const tagText = isSusp ? "Chuyển sàn" : fmtPct(m.chg_1d_pct);
+            const tagCol = isSusp ? "#94a3b8" : pctCol(m.chg_1d_pct);
+            const tip = isSusp
+              ? `${m.ticker}: Tạm ngừng giao dịch chuyển sàn (không tính vào thanh khoản hôm nay)`
+              : `Bấm soi Trading ${m.ticker} (${fmtPct(m.chg_1d_pct)})`;
+            return `<button type="button" class="btn-icon" data-sf-tk="${esc(m.ticker)}" style="padding:2px 7px;font-size:11px;margin:2px 3px 2px 0;${isSusp ? "opacity:0.7" : ""}" title="${esc(tip)}">
                 <strong class="mono">${esc(m.ticker)}</strong>
-                <span class="mono" style="color:${pctCol(m.chg_1d_pct)};margin-left:3px">${esc(fmtPct(m.chg_1d_pct))}</span>
-              </button>`
-          )
+                <span class="mono" style="color:${tagCol};margin-left:3px">${esc(tagText)}</span>
+              </button>`;
+          })
           .join("");
         return `
           <tr>
