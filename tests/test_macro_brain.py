@@ -337,12 +337,34 @@ class TestMacroBrainEngine(unittest.TestCase):
         self.assertIn(sim_pivot["regime"]["code"], ("GOLDILOCKS", "EARLY_RECOVERY"))
         self.assertGreaterEqual(sim_pivot["allocation"]["max_equity_pct"], 60)
 
-        # 5. Daily Self-Learning Cycle contract
+        # 5. Daily Self-Learning Cycle contract & Position Sizing / USD bucket (no Crypto)
         from macro_brain_v3_trainer import run_daily_self_learning_cycle
         dl = run_daily_self_learning_cycle(p, persist=False)
         self.assertTrue(dl["learned"])
         self.assertIn("calibrated_weights", dl["entry"])
         self.assertGreaterEqual(dl["entry"]["sessions_trained"], 60)
+
+        # Verify Crypto removed from Brain allocation & replaced with USD, plus Position Sizing present
+        b_alloc = compute_macro_brain(p, persist_history=False)["allocation"]
+        keys = {x["key"] for x in b_alloc["buckets"]}
+        self.assertIn("usd", keys)
+        self.assertNotIn("crypto", keys)
+        self.assertIn("position_sizing", b_alloc)
+
+        # Verify Fusion veto triggers when brain_max_equity <= 20 even if macro_score == 46
+        import fusion_engine as fe
+        tier = fe._classify_triple_convergence(
+            triple_score=80.0,
+            bctc_score=82.0,
+            macro_fit=70.0,
+            upside_pct=25.0,
+            wy_stage="MARKUP",
+            wy_score=80.0,
+            macro_score=46.0,
+            latest_ev_kind="bull",
+            brain_max_equity=15.0,
+        )
+        self.assertNotIn(tier["tier_code"], ("DIAMOND", "ACCUMULATE"))
 
 
 if __name__ == "__main__":
