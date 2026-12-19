@@ -1855,6 +1855,31 @@ def _analyze_index_bars(code: str, name: str, market: str, bars: list[dict[str, 
     }
 
 
+def _detect_hnx_merged_to_hsx(major_results: dict[str, Any]) -> bool:
+    """Tự động nhận diện HNX-Index đã ngừng giao dịch / hợp nhất sàn cổ phiếu về HSX (HOSE).
+
+    Trả về True nếu:
+      - HNX không còn available trong khi VNINDEX vẫn available; HOẶC
+      - Ngày giao dịch cuối của HNX trễ hơn VNINDEX từ >= 3 ngày lịch.
+    """
+    vni = major_results.get("VNINDEX") or {}
+    if not vni.get("available"):
+        return False
+    hnx = major_results.get("HNX") or {}
+    if not hnx.get("available"):
+        return True
+    vni_dt = str(vni.get("date") or "")[:10]
+    hnx_dt = str(hnx.get("date") or "")[:10]
+    if not vni_dt or not hnx_dt:
+        return False
+    try:
+        d_vni = datetime.strptime(vni_dt, "%Y-%m-%d").date()
+        d_hnx = datetime.strptime(hnx_dt, "%Y-%m-%d").date()
+        return (d_vni - d_hnx).days >= 3
+    except ValueError:
+        return False
+
+
 def fetch_vn_market_indices() -> dict[str, Any]:
     major_results: dict[str, Any] = {}
     sector_bars: dict[str, list[dict[str, Any]]] = {}
@@ -1934,8 +1959,18 @@ def fetch_vn_market_indices() -> dict[str, Any]:
             "rsi14": _rsi14(closes, 14),
         })
 
+    hnx_merged = _detect_hnx_merged_to_hsx(major_results)
+    if hnx_merged and isinstance(major_results.get("HNX"), dict):
+        major_results["HNX"]["merged_to_hsx"] = True
+        major_results["HNX"]["active"] = False
+
     return {
-        "source": "VNDirect DChart / DNSE & CafeF (HOSE · HNX · UPCoM)",
+        "source": (
+            "VNDirect DChart / DNSE & CafeF (HOSE/HSX hợp nhất · UPCoM)"
+            if hnx_merged
+            else "VNDirect DChart / DNSE & CafeF (HOSE · HNX · UPCoM)"
+        ),
+        "hnx_merged_to_hsx": hnx_merged,
         "indices": major_results,
         "sectors": sectors,
         "flow": flow,
@@ -4198,7 +4233,10 @@ def build_dashboard(force: bool = False, mode: str = "smart", user_check: bool =
     # Prepend live Vietnam stock indices + VN-Index P/E + SJC Gold to top ticker strip!
     vn_tickers = []
     vn_indices = vn_mkt.get("indices") or {}
+    hnx_merged_flag = bool(vn_mkt.get("hnx_merged_to_hsx") or (vn_indices.get("HNX") or {}).get("merged_to_hsx"))
     for code, label in [("VNINDEX", "VN-Index"), ("VN30", "VN30"), ("HNX", "HNX"), ("UPCOM", "UPCoM")]:
+        if code == "HNX" and hnx_merged_flag:
+            continue
         idx_obj = vn_indices.get(code)
         if idx_obj and idx_obj.get("available"):
             vn_tickers.append({

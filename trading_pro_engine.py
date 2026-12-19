@@ -46,41 +46,50 @@ _SCAN_TTL_SEC = 180.0
 
 
 def fetch_ohlcv_bars(symbol: str, days: int = 460) -> list[dict[str, Any]]:
-    """Fetch daily OHLCV bars (up to ~300+ trading sessions for accurate EMA 200) from VNDirect with BCTC fallback."""
+    """Fetch daily OHLCV bars (up to ~300+ trading sessions for accurate EMA 200) from VNDirect -> DNSE -> BCTC fallback."""
     sym = validate_ticker(symbol)
     to_ts = int(time.time())
     from_ts = to_ts - max(180, days) * 86400
-    url = (
-        f"https://dchart-api.vndirect.com.vn/dchart/history"
-        f"?resolution=D&symbol={sym}&from={from_ts}&to={to_ts}"
-    )
-    try:
-        r = _HTTP.get(url, headers=_HEADERS, timeout=8)
-        if r.status_code == 200:
-            j = r.json()
-            ts_l = j.get("t") or []
-            o_l = j.get("o") or []
-            h_l = j.get("h") or []
-            l_l = j.get("l") or []
-            c_l = j.get("c") or []
-            v_l = j.get("v") or []
-            bars: list[dict[str, Any]] = []
-            for ts, o, h, lo, cl, vol in zip(ts_l, o_l, h_l, l_l, c_l, v_l):
-                if cl is None or o is None:
-                    continue
-                dt = datetime.fromtimestamp(int(ts), tz=VN_TZ).strftime("%Y-%m-%d")
-                bars.append({
-                    "date": dt,
-                    "open": float(o),
-                    "high": float(h if h is not None else max(o, cl)),
-                    "low": float(lo if lo is not None else min(o, cl)),
-                    "close": float(cl),
-                    "volume": float(vol or 0.0),
-                })
-            if len(bars) >= 35:
-                return bars
-    except Exception as exc:
-        logger.debug("VNDirect OHLCV fetch failed for %s: %s", sym, type(exc).__name__)
+    providers = [
+        (
+            "VNDirect",
+            f"https://dchart-api.vndirect.com.vn/dchart/history"
+            f"?resolution=D&symbol={sym}&from={from_ts}&to={to_ts}",
+        ),
+        (
+            "DNSE",
+            f"https://services.entrade.com.vn/chart-api/v2/ohlcs/stock"
+            f"?from={from_ts}&to={to_ts}&symbol={sym}&resolution=1D",
+        ),
+    ]
+    for pname, url in providers:
+        try:
+            r = _HTTP.get(url, headers=_HEADERS, timeout=8)
+            if r.status_code == 200:
+                j = r.json()
+                ts_l = j.get("t") or []
+                o_l = j.get("o") or []
+                h_l = j.get("h") or []
+                l_l = j.get("l") or []
+                c_l = j.get("c") or []
+                v_l = j.get("v") or []
+                bars: list[dict[str, Any]] = []
+                for ts, o, h, lo, cl, vol in zip(ts_l, o_l, h_l, l_l, c_l, v_l):
+                    if cl is None or o is None:
+                        continue
+                    dt = datetime.fromtimestamp(int(ts), tz=VN_TZ).strftime("%Y-%m-%d")
+                    bars.append({
+                        "date": dt,
+                        "open": float(o),
+                        "high": float(h if h is not None else max(o, cl)),
+                        "low": float(lo if lo is not None else min(o, cl)),
+                        "close": float(cl),
+                        "volume": float(vol or 0.0),
+                    })
+                if len(bars) >= 35:
+                    return bars
+        except Exception as exc:
+            logger.debug("%s OHLCV fetch failed for %s: %s", pname, sym, type(exc).__name__)
 
     try:
         bundle = load_company_bundle(sym)

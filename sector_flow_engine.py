@@ -115,25 +115,55 @@ def _classify_sector_flow(flow_score: float, chg_5d: float, vol_ratio: float) ->
 
 
 def build_sector_money_flow(stock_map: dict[str, dict[str, Any]]) -> dict[str, Any]:
-    """Tổng hợp dòng tiền 10 ngành từ dữ liệu cổ phiếu đại diện."""
+    """Tổng hợp dòng tiền 10 ngành từ dữ liệu cổ phiếu đại diện.
+
+    Tự động chống méo số liệu khi một mã tạm ngừng giao dịch để chuyển sàn (VD: PVS chuyển HNX -> HSX):
+    nếu ngày giao dịch cuối của mã cũ hơn ngày mới nhất toàn thị trường, mã đó được gắn cờ
+    `suspended_transfer=True`, giá trị giao dịch ngày hôm nay tính = 0 và không kéo lệch trung bình ngành.
+    """
     now = _now_vn()
     market_open = is_vn_market_open(now)
     sectors: list[dict[str, Any]] = []
     grand_val_bn = 0.0
-    latest_date = ""
+
+    # Ngày giao dịch mới nhất trên toàn bộ rổ 34 mã
+    all_dates = [str(m.get("date") or "")[:10] for m in stock_map.values() if m.get("date")]
+    market_latest_date = max(all_dates) if all_dates else ""
+    latest_date = market_latest_date
 
     for basket in SECTOR_BASKETS:
-        members = [stock_map[t] for t in basket["tickers"] if t in stock_map]
-        if not members:
+        raw_members = [stock_map[t] for t in basket["tickers"] if t in stock_map]
+        if not raw_members:
             continue
-        sec_val_bn = round(sum(m["val_bn"] for m in members), 1)
+
+        members: list[dict[str, Any]] = []
+        active_members: list[dict[str, Any]] = []
+        for m in raw_members:
+            m_date = str(m.get("date") or "")[:10]
+            is_stale_transfer = bool(market_latest_date and m_date and m_date < market_latest_date)
+            if is_stale_transfer:
+                m_adj = {
+                    **m,
+                    "val_bn": 0.0,
+                    "chg_1d_pct": 0.0,
+                    "vol_ratio": 1.0,
+                    "suspended_transfer": True,
+                }
+                members.append(m_adj)
+            else:
+                m_adj = {**m, "suspended_transfer": False}
+                members.append(m_adj)
+                active_members.append(m_adj)
+
+        calc_pool = active_members if active_members else members
+        sec_val_bn = round(sum(m["val_bn"] for m in calc_pool), 1)
         grand_val_bn += sec_val_bn
-        avg_1d = round(sum(m["chg_1d_pct"] for m in members) / len(members), 2)
-        avg_5d = round(sum(m["chg_5d_pct"] for m in members) / len(members), 2)
-        avg_20d = round(sum(m["chg_20d_pct"] for m in members) / len(members), 2)
-        avg_vr = round(sum(m["vol_ratio"] for m in members) / len(members), 2)
-        if not latest_date and members[0].get("date"):
-            latest_date = members[0]["date"]
+        avg_1d = round(sum(m["chg_1d_pct"] for m in calc_pool) / len(calc_pool), 2)
+        avg_5d = round(sum(m["chg_5d_pct"] for m in calc_pool) / len(calc_pool), 2)
+        avg_20d = round(sum(m["chg_20d_pct"] for m in calc_pool) / len(calc_pool), 2)
+        avg_vr = round(sum(m["vol_ratio"] for m in calc_pool) / len(calc_pool), 2)
+        if not latest_date and calc_pool[0].get("date"):
+            latest_date = calc_pool[0]["date"]
 
         # Flow Score (0–100): 35% 1D momentum + 35% 5D trend + 20% 20D trend + 10% volume surge direction
         vol_boost = (avg_vr - 1.0) * 14.0 * (1.0 if avg_1d >= 0 else -1.0)
