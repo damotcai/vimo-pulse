@@ -265,6 +265,8 @@
   // Workspace Tab Switcher
   // =========================================================================
 
+  const STOCK360_TABS = new Set(["stock360", "bctc", "wyckoff", "trading", "integrity"]);
+
   function switchTab(tab) {
     // Alias legacy 'macro' jump buttons into unified US Macro & Fed tab ('rates')
     if (tab === "macro") tab = "rates";
@@ -274,10 +276,16 @@
     closeMobileDrawer();
 
     const titleEl = $("#active-view-title");
-    if (titleEl) titleEl.textContent = TAB_TITLES[tab] || "VĨ MÔ PULSE";
+    if (titleEl) {
+      titleEl.textContent =
+        tab === "stock360"
+          ? "Soi Cổ Phiếu 360° (Định hình · Định lượng · Định tính)"
+          : TAB_TITLES[tab] || "VĨ MÔ PULSE";
+    }
 
+    const sidebarTab = STOCK360_TABS.has(tab) ? "stock360" : tab;
     $$("#workspace-tabs .ws-tab").forEach((btn) => {
-      const active = btn.dataset.tab === tab;
+      const active = btn.dataset.tab === sidebarTab;
       btn.classList.toggle("active", active);
       btn.setAttribute("aria-selected", active ? "true" : "false");
     });
@@ -308,6 +316,7 @@
     if (tab === "trading" || tab === "all") {
       window.TradingModule?.onShow();
     }
+    window.Stock360Module?.onShowTab(tab);
     window.ProModules?.onShowTab(tab);
   }
   window.VimoSwitchTab = switchTab;

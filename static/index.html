@@ -15,22 +15,23 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
-  <link rel="stylesheet" href="/static/styles.css?v=46" />
+  <link rel="stylesheet" href="/static/styles.css?v=49" />
   <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js" defer></script>
-  <script src="/static/bctc_module.js?v=34" defer></script>
-  <script src="/static/wyckoff_module.js?v=34" defer></script>
-  <script src="/static/pro_modules.js?v=34" defer></script>
-  <script src="/static/event_guard_module.js?v=34" defer></script>
-  <script src="/static/vn_rates_sector_module.js?v=34" defer></script>
-  <script src="/static/trading_module.js?v=34" defer></script>
-  <script src="/static/integrity_module.js?v=41" defer></script>
-  <script src="/static/admin_ux_module.js?v=46" defer></script>
-  <script src="/static/feedback_module.js?v=41" defer></script>
-  <script src="/static/vn_fx_gold_extras.js?v=45" defer></script>
-  <script src="/static/sector_flow_module.js?v=34" defer></script>
-  <script src="/static/macro_brain_module.js?v=48" defer></script>
-  <script src="/static/mindmap_module.js?v=34" defer></script>
-  <script src="/static/app.js?v=48" defer></script>
+  <script src="/static/bctc_module.js?v=49" defer></script>
+  <script src="/static/wyckoff_module.js?v=49" defer></script>
+  <script src="/static/pro_modules.js?v=49" defer></script>
+  <script src="/static/event_guard_module.js?v=49" defer></script>
+  <script src="/static/vn_rates_sector_module.js?v=49" defer></script>
+  <script src="/static/trading_module.js?v=49" defer></script>
+  <script src="/static/integrity_module.js?v=49" defer></script>
+  <script src="/static/admin_ux_module.js?v=49" defer></script>
+  <script src="/static/feedback_module.js?v=49" defer></script>
+  <script src="/static/vn_fx_gold_extras.js?v=49" defer></script>
+  <script src="/static/sector_flow_module.js?v=49" defer></script>
+  <script src="/static/stock360_module.js?v=49" defer></script>
+  <script src="/static/macro_brain_module.js?v=49" defer></script>
+  <script src="/static/mindmap_module.js?v=49" defer></script>
+  <script src="/static/app.js?v=49" defer></script>
 </head>
 <body>
   <div class="app-shell" id="app-shell">
@@ -95,40 +96,13 @@
 
         <div class="nav-group-label" style="margin-top:10px">PHÂN TÍCH CỔ PHIẾU</div>
 
-        <button class="ws-tab" data-tab="bctc" data-tooltip="BCTC · Định giá 3 PP & Beneish M-Score" role="tab" aria-selected="false">
+        <button class="ws-tab" data-tab="stock360" data-tooltip="Soi Cổ Phiếu 360°: Hồ sơ 3 Trụ · BCTC · Wyckoff · Trading · Tin Đồn" role="tab" aria-selected="false">
           <span class="ws-ico" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/>
+              <circle cx="12" cy="12" r="9"/><path d="M12 3v18"/><path d="M3 12h18"/><circle cx="12" cy="12" r="3"/>
             </svg>
           </span>
-          <span class="ws-label">BCTC × Vĩ mô Pro</span>
-        </button>
-
-        <button class="ws-tab" data-tab="wyckoff" data-tooltip="Kỹ thuật Wyckoff × Vĩ mô" role="tab" aria-selected="false">
-          <span class="ws-ico" aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/>
-            </svg>
-          </span>
-          <span class="ws-label">Wyckoff × Vĩ mô</span>
-        </button>
-
-        <button class="ws-tab" data-tab="trading" data-tooltip="Trading Ngắn hạn · Nến EMA 34/89/200" role="tab" aria-selected="false">
-          <span class="ws-ico" aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M9 4v3m0 10v3M7 7h4v10H7zM17 3v5m0 8v5M15 8h4v8h-4z"/>
-            </svg>
-          </span>
-          <span class="ws-label">Trading Ngắn hạn</span>
-        </button>
-
-        <button class="ws-tab" data-tab="integrity" data-tooltip="Soi Tin Đồn Thị Trường · NewF319 / Facebook (≤ 30 ngày)" role="tab" aria-selected="false">
-          <span class="ws-ico" aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-            </svg>
-          </span>
-          <span class="ws-label">Soi Tin Đồn</span>
+          <span class="ws-label">Soi Cổ Phiếu 360°</span>
         </button>
 
         <div class="nav-group-label" style="margin-top:10px">VĨ MÔ GỐC</div>
@@ -1201,6 +1175,30 @@
               </div>
             </div>
           </section>
+        </div>
+
+        <!-- =====================================================================
+             UNIFIED STOCK 360° HEADER BAR + WORKSPACE: HỒ SƠ 3 TRỤ (CIO DOSSIER)
+             ===================================================================== -->
+        <div id="stock360-shell-bar" class="s360-shell-bar hidden" style="display:none">
+          <div class="s360-shell-top">
+            <form id="s360-search-form" class="s360-search-form">
+              <input type="text" id="s360-ticker-input" class="mono" placeholder="Nhập mã CP (VD: FPT, VCB, HPG...)" maxlength="10" autocomplete="off" />
+              <button type="submit" class="btn-primary">Soi 360°</button>
+            </form>
+            <div id="s360-quick-chips" class="s360-quick-chips"></div>
+          </div>
+          <div class="s360-subtabs" role="tablist" aria-label="Góc nhìn Cổ phiếu 360°">
+            <button type="button" class="s360-subtab active" data-s360-tab="stock360" role="tab" aria-selected="true">Hồ sơ 3 Trụ (CIO)</button>
+            <button type="button" class="s360-subtab" data-s360-tab="bctc" role="tab" aria-selected="false">BCTC Chuyên sâu</button>
+            <button type="button" class="s360-subtab" data-s360-tab="wyckoff" role="tab" aria-selected="false">Kỹ thuật Wyckoff</button>
+            <button type="button" class="s360-subtab" data-s360-tab="trading" role="tab" aria-selected="false">Trading Nến EMA</button>
+            <button type="button" class="s360-subtab" data-s360-tab="integrity" role="tab" aria-selected="false">Tin Đồn 30 ngày</button>
+          </div>
+        </div>
+
+        <div class="ws-pane" data-pane="stock360" id="pane-stock360">
+          <div id="stock360-dossier-mount"></div>
         </div>
 
         <!-- =====================================================================

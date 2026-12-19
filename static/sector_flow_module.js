@@ -73,8 +73,13 @@
   }
 
   function openTickerInTrading(ticker) {
-    const tabBtn = document.querySelector('#workspace-tabs .ws-tab[data-tab="trading"]');
-    if (tabBtn) tabBtn.click();
+    if (typeof window.VimoOpenStock360 === "function") {
+      window.VimoOpenStock360(ticker, "stock360");
+      return;
+    }
+    if (typeof window.VimoSwitchTab === "function") {
+      window.VimoSwitchTab("trading");
+    }
     setTimeout(() => {
       const inp = document.getElementById("tr-ticker-input");
       const form = document.getElementById("tr-search-form");
