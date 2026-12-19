@@ -3121,6 +3121,9 @@
     if (!state.data) return;
     const tab = state.activeTab;
     const isAll = tab === "all";
+    // Hide 30s summary strip on Home (mindmap) to avoid duplicating scores right above the Mindmap circle
+    const strip30s = document.getElementById("cio-30s-strip");
+    if (strip30s) strip30s.classList.toggle("hidden", tab === "mindmap");
 
     if (isAll || tab === "mindmap") {
       window.MindmapModule?.render(state.data);

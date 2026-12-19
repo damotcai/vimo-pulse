@@ -474,8 +474,8 @@
           <div class="cio-30s-sub">${esc(topTxt)} ↗</div>
         </button>
         <button type="button" class="cio-30s-card" data-jump-tab="integrity">
-          <div class="cio-30s-lbl">🗣️ SOI TIN ĐỒN (≤ 30 NGÀY)</div>
-          <div class="cio-30s-val" style="color:#fbbf24">NewF319 · Đội nhóm · Báo chí</div>
+          <div class="cio-30s-lbl">SOI TIN ĐỒN (≤ 30 NGÀY)</div>
+          <div class="cio-30s-val" style="color:var(--text-1)">NewF319 · Đội nhóm · Báo chí</div>
           <div class="cio-30s-sub">Chỉ lọc tin tươi ≤ 30 ngày ↗</div>
         </button>
         <button type="button" class="cio-30s-card" data-jump-tab="news">
