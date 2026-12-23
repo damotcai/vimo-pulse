@@ -1381,31 +1381,76 @@ def _fetch_cafef_foreign_and_liquidity() -> dict[str, Any]:
         return parsed
 
     def _get_prop():
-        url = (
-            "https://cafef.vn/du-lieu/Ajax/PageNew/DataHistory/GDTuDoanh.ashx"
-            "?Symbol=VNINDEX&StartDate=&EndDate=&PageIndex=1&PageSize=20"
-        )
-        r = requests.get(url, headers=HEADERS, timeout=8)
-        if r.status_code != 200:
-            return []
-        rows = ((r.json().get("Data") or {}).get("Data") or {}).get("ListDataTudoanh") or []
-        parsed = []
-        for item in rows:
-            ngay = item.get("Date", "")
-            parts = ngay.split("/")
-            iso = f"{parts[2]}-{parts[1]}-{parts[0]}" if len(parts) == 3 else ngay
-            buy_val = (_safe_float(item.get("GtMua")) or 0.0) / 1e9
-            sell_val = (_safe_float(item.get("GtBan")) or 0.0) / 1e9
-            net_val = buy_val - sell_val
-            parsed.append({
-                "date": iso,
-                "label": ngay[:5] if len(ngay) >= 5 else ngay,
-                "net_bn": round(net_val, 1),
-                "buy_bn": round(buy_val, 1),
-                "sell_bn": round(sell_val, 1),
-            })
-        parsed.sort(key=lambda x: x["date"])
-        return parsed
+        def _from_vndirect() -> list[dict[str, Any]]:
+            url = (
+                "https://api-finfo.vndirect.com.vn/v4/proprietary_trading"
+                "?q=code:VNINDEX&size=20&sort=date:desc"
+            )
+            r = requests.get(url, headers=HEADERS, timeout=8)
+            if r.status_code != 200:
+                return []
+            rows = r.json().get("data") or []
+            parsed = []
+            for item in rows:
+                iso = str(item.get("date") or "")[:10]
+                if len(iso) != 10:
+                    continue
+                parts = iso.split("-")
+                lbl = f"{parts[2]}/{parts[1]}" if len(parts) == 3 else iso
+                buy_val = (_safe_float(item.get("buyingVal")) or 0.0) / 1e9
+                sell_val = (_safe_float(item.get("sellingVal")) or 0.0) / 1e9
+                net_raw = _safe_float(item.get("netVal"))
+                net_val = (net_raw / 1e9) if net_raw is not None else (buy_val - sell_val)
+                parsed.append({
+                    "date": iso,
+                    "label": lbl,
+                    "net_bn": round(net_val, 1),
+                    "buy_bn": round(buy_val, 1),
+                    "sell_bn": round(sell_val, 1),
+                })
+            parsed.sort(key=lambda x: x["date"])
+            return parsed
+
+        def _from_cafef() -> list[dict[str, Any]]:
+            url = (
+                "https://cafef.vn/du-lieu/Ajax/PageNew/DataHistory/GDTuDoanh.ashx"
+                "?Symbol=VNINDEX&StartDate=&EndDate=&PageIndex=1&PageSize=20"
+            )
+            r = requests.get(url, headers=HEADERS, timeout=8)
+            if r.status_code != 200:
+                return []
+            rows = ((r.json().get("Data") or {}).get("Data") or {}).get("ListDataTudoanh") or []
+            parsed = []
+            for item in rows:
+                ngay = item.get("Date", "")
+                parts = ngay.split("/")
+                iso = f"{parts[2]}-{parts[1]}-{parts[0]}" if len(parts) == 3 else ngay
+                buy_val = (_safe_float(item.get("GtMua")) or 0.0) / 1e9
+                sell_val = (_safe_float(item.get("GtBan")) or 0.0) / 1e9
+                net_val = buy_val - sell_val
+                parsed.append({
+                    "date": iso,
+                    "label": ngay[:5] if len(ngay) >= 5 else ngay,
+                    "net_bn": round(net_val, 1),
+                    "buy_bn": round(buy_val, 1),
+                    "sell_bn": round(sell_val, 1),
+                })
+            parsed.sort(key=lambda x: x["date"])
+            return parsed
+
+        vnd_rows: list[dict[str, Any]] = []
+        cf_rows: list[dict[str, Any]] = []
+        try:
+            vnd_rows = _from_vndirect()
+        except Exception:
+            vnd_rows = []
+        if vnd_rows:
+            return vnd_rows
+        try:
+            cf_rows = _from_cafef()
+        except Exception:
+            cf_rows = []
+        return cf_rows
 
     def _get_liquidity():
         url = (
